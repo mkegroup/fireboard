@@ -18,7 +18,7 @@
   --line: #3a3b40;
   --text: #f3f1ec;
   --muted: #aeaba3;
-  --faint: #7d7a73;
+  --faint: #918e86;
   --red: #c8102e;
   --red-hi: #e2263f;
   --red-deep: #8e0b20;
@@ -1027,3 +1027,49 @@ html.map-open .fab, html.map-open .chat-fab { visibility: hidden; }
 .walkthrough { width: 100%; max-height: 62vh; border-radius: 12px; background: #000; display: block; object-fit: contain; }
 .walk-chapters .btn { justify-content: flex-start; text-align: left; }
 @media (max-width: 380px) { .auth-demo-cta .btn { flex: 1 1 100%; } }
+
+/* ============================================================
+   Computer polish (Nov 28, 2026). The website is the main product on a desk:
+   bigger, higher-contrast text, a tidy settings layout with a section menu,
+   and a calmer side column on the home screen. Phones are unchanged.
+   ============================================================ */
+.settings-nav { display: none; }
+.section[id] { scroll-margin-top: 20px; }
+@media (min-width: 1024px) {
+  :root:not([data-theme="sun"]) { --muted: #c9c6be; --faint: #a19e96; }
+  body { font-size: 17px; }
+  .small { font-size: 15px; }
+  .hint { font-size: 15px; line-height: 1.45; }
+  .label { font-size: 16px; }
+  .row .title { font-size: 19px; }
+  .row .meta { font-size: 15px; }
+  .h3 { font-size: 21px; }
+  .panel p, .banner { line-height: 1.5; }
+  .input, .select select, select.input { font-size: 17px; }
+  .screen.with-nav .wrap { max-width: 1180px; padding-left: 40px; padding-right: 40px; }
+  .topbar-in { min-height: 72px; }
+
+  /* settings pages: menu on the left, one readable column on the right */
+  .settings { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 0 48px; align-items: start; }
+  .settings-body { max-width: 760px; min-width: 0; }
+  .settings-body > .section:first-child { margin-top: 8px; }
+  .settings-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 24px; padding-top: 14px; }
+  .settings-nav a { display: block; padding: 10px 14px; border-radius: var(--r); text-decoration: none; color: var(--muted); font: 700 17px/1.2 var(--head); letter-spacing: .3px; border-left: 3px solid transparent; }
+  .settings-nav a:hover { background: var(--raise); color: var(--text); }
+  .settings-nav a.on { color: var(--text); background: rgba(0, 0, 0, .3); border-left-color: var(--red-hi); }
+  :root[data-theme="sun"] .settings-nav a.on { background: rgba(0, 0, 0, .06); }
+  .settings-body .section { margin-top: 34px; }
+  .settings-body .section-head { margin-bottom: 12px; }
+  .settings-body .stack > .btn.block, .settings-body .section > .btn.block { max-width: 360px; }
+
+  /* home: setup checklist first, alerts as a calm card, roomier side column */
+  .home-grid.has-side { grid-template-columns: minmax(0, 1fr) 380px; gap: 0 36px; }
+  .home-side .banner.warn { border-color: var(--line); background: var(--panel); }
+  .home-side .banner.warn > .icon { stroke: var(--gold); }
+  .home-side .panel.setup { padding: 20px; }
+  .setup-step small { font-size: 15px; }
+  .setup-step b { font-size: 18px; }
+  .dept-head { padding-top: 34px; }
+  .plan-summary small, .sidenav-dept small { font-size: 15px; }
+  .home-side { margin-top: 18px; }
+}

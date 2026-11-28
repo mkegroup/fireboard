@@ -9,7 +9,7 @@ export const CONFIG = {
   // The App Store link once the iPhone app is live. Empty hides the "Get the iPhone app" card.
   APP_STORE_URL: "https://apps.apple.com/app/fire-ground-board/id6833654518",
   META_PIXEL_ID: "2678746722562802", // Meta Events Manager dataset ID; empty = no pixel
-  VERSION: "2.9.0",
+  VERSION: "2.9.1",
 
   // Pricing shown on the website (never in the iPhone app). One flat price per department, by size.
   // The real prices live in Stripe; keep these in sync with PLANS in supabase/functions/_shared/seats.ts.

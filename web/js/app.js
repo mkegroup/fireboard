@@ -684,6 +684,52 @@ async function renderOnboarding(code = "") {
 // ============================================================
 // Home: incidents
 // ============================================================
+// Settings pages (Department, Me) on a computer: one tidy column of sections with a sticky
+// section menu on the left. On a phone it's the same single column without the menu.
+function settingsLayout(scope, order = []) {
+  const cols = scope.querySelector("[data-settings]");
+  if (!cols) return;
+  const secs = [...cols.querySelectorAll(":scope > .col > section.section, :scope > .col > .section, :scope > section.section, :scope > .section")];
+  const label = (sec) => sec.dataset.nav || sec.querySelector(".section-head .h2")?.textContent.trim() || "";
+  const rank = (sec) => { const i = order.indexOf(label(sec)); return i < 0 ? order.length + secs.indexOf(sec) : i; };
+  secs.sort((a, b) => rank(a) - rank(b));
+  const body = document.createElement("div");
+  body.className = "settings-body";
+  const links = [];
+  secs.forEach((sec, i) => {
+    const l = label(sec);
+    sec.classList.remove("first-desk");
+    if (l && !sec.dataset.navSkip) {
+      sec.id = sec.id || `s-${l.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${i}`;
+      links.push(`<a href="#" data-sec="${sec.id}">${esc(l)}</a>`);
+    }
+    body.appendChild(sec);
+  });
+  const nav = document.createElement("nav");
+  nav.className = "settings-nav";
+  nav.setAttribute("aria-label", "Sections");
+  nav.innerHTML = links.join("");
+  const shell = document.createElement("div");
+  shell.className = "settings";
+  shell.append(nav, body);
+  cols.replaceWith(shell);
+  nav.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-sec]");
+    if (!a) return;
+    e.preventDefault();
+    document.getElementById(a.dataset.sec)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  const mark = (id) => nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.dataset.sec === id));
+  if (links.length) mark(nav.querySelector("a").dataset.sec);
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((ents) => {
+      const vis = ents.filter((x) => x.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (vis) mark(vis.target.id);
+    }, { rootMargin: "-80px 0px -65% 0px" });
+    body.querySelectorAll("section[id], .section[id]").forEach((x) => io.observe(x));
+  }
+}
+
 function homeView() {
   let alive = true;
   let memberCount = 0;
@@ -707,9 +753,9 @@ function homeView() {
 
     const side = [
       ...openTraining.map((t) => `<div class="banner"><div class="grow"><b>${esc(t.title)}</b><br><span class="muted">Attendance is open. Mark yourself present.</span></div><button class="btn sm primary" data-act="attend" data-id="${t.id}">I was there</button></div>`),
+      isOfficer() ? setupCard(recent.length + active.length) : howItWorks(),
       S.api.isDemo ? "" : alertsCard(push),
       appStoreCard(dismissed("appstore")),
-      isOfficer() ? setupCard(recent.length + active.length) : howItWorks(),
     ].filter(Boolean).join("");
 
     root.innerHTML = `
@@ -977,7 +1023,7 @@ function deptView() {
       <header class="topbar"><div class="wrap topbar-in"><h1>Department</h1></div></header>
       <div class="wrap" style="padding-top:16px">
         ${accessBanner()}
-        <div class="cols">
+        <div class="cols" data-settings>
         <div class="col">
         ${requests.length ? `<section class="section">
           <div class="section-head"><div class="h2">Waiting for approval</div><span class="pill">${requests.length}</span></div>
@@ -1085,7 +1131,7 @@ function deptView() {
           </form>
         </section>` : ""}
 
-        <section class="section" style="margin-bottom:40px">
+        <section class="section" style="margin-bottom:40px" data-nav-skip="1">
           <button class="btn danger block" data-act="leave">Leave ${esc(d.name)}</button>
         </section>
         </div>
@@ -1093,6 +1139,7 @@ function deptView() {
       </div>
     </div>
     ${bottomNav("dept")}`;
+    settingsLayout(root, ["Plan", "Waiting for approval", "Invite your crew", "Members", "Trucks", "Equipment locations", "Connections", "Scanner feed", "Department name"]);
     bindForms();
   };
 
@@ -1608,8 +1655,10 @@ function meView() {
   <div class="screen with-nav">
     <header class="topbar"><div class="wrap topbar-in"><h1>Me</h1></div></header>
     <div class="wrap" style="padding-top:16px">
-      <div class="cols">
+      <div class="cols" data-settings>
       <div class="col">
+      <section class="section first-desk">
+      <div class="section-head"><div class="h2">Your profile</div></div>
       <div class="panel" style="display:flex;align-items:center;gap:14px">
         <div class="avatar" style="width:54px;height:54px;font-size:20px;background:${colorFor(m.name)}">${esc(initials(m.name))}</div>
         <div style="min-width:0"><div class="h3" style="font-size:22px">${esc(m.name)}</div><div class="muted small">${esc(t("{rank} at {dept}", { rank: t(m.rank), dept: S.dept.name }))}</div><div class="faint small">${esc(S.user.email || "")}</div></div>
@@ -1623,6 +1672,7 @@ function meView() {
         ${field("Phone", input("phone", m.phone || "", 'type="tel" autocomplete="tel"'))}
         <button class="btn block" style="margin-top:16px">Save my details</button>
       </form>
+      </section>
       </div>
       <div class="col">
 
@@ -1653,13 +1703,18 @@ function meView() {
 
       ${S.isAdmin ? `<a class="list section row admin-link" href="#/admin">${icon("wrench")}<div class="grow"><div class="title">Admin</div><div class="meta">Money, sign-ups, departments and alerts. Only you see this.</div></div><span class="chev">${icon("chev", "sm")}</span></a>` : ""}
 
-      <div class="list section">
+      <section class="section">
+      <div class="section-head"><div class="h2">Records and departments</div></div>
+      <div class="list">
         <button class="row" data-act="profile"><div class="grow"><div class="title">Certifications, medical, emergency contact</div><div class="meta">Officers can see these on a call</div></div><span class="chev">${icon("chev", "sm")}</span></button>
         ${S.memberships.length > 1 ? `<button class="row" data-act="switch"><div class="grow"><div class="title">Switch department</div></div><span class="chev">${icon("chev", "sm")}</span></button>` : ""}
         <button class="row" data-act="join"><div class="grow"><div class="title">Join another department</div></div><span class="chev">${icon("chev", "sm")}</span></button>
       </div>
+      </section>
 
-      <div class="list section">
+      <section class="section">
+      <div class="section-head"><div class="h2">Help and guides</div></div>
+      <div class="list">
         <a class="row" href="privacy.html"><div class="grow"><div class="title">Privacy policy</div></div><span class="chev">${icon("chev", "sm")}</span></a>
         <a class="row" href="terms.html"><div class="grow"><div class="title">Terms of use</div></div><span class="chev">${icon("chev", "sm")}</span></a>
         ${S.api.isDemo ? "" : `<button class="row" data-act="see-demo"><div class="grow"><div class="title">See a real call (guided demo)</div><div class="meta">One minute, in a practice department. Nothing touches your real one</div></div><span class="chev">${icon("chev", "sm")}</span></button>`}
@@ -1667,19 +1722,22 @@ function meView() {
         <a class="row" href="#/guide"><div class="grow"><div class="title">Getting started guide</div><div class="meta">What to do first, step by step</div></div><span class="chev">${icon("chev", "sm")}</span></a>
         <button class="row" data-act="help"><div class="grow"><div class="title">Help</div><div class="meta">Sign-in codes, new phones, alarms, billing</div></div><span class="chev">${icon("chev", "sm")}</span></button>
       </div>
+      </section>
 
-      <div class="section stack" style="margin-bottom:30px">
+      <section class="section stack" style="margin-bottom:30px">
+        <div class="section-head"><div class="h2">Account</div></div>
         <button class="btn block" data-act="signout">${S.api.isDemo ? "Exit demo" : "Sign out"}</button>
         ${S.api.isDemo ? "" : `<button class="btn quiet block" data-act="signout-all">Sign out on all my devices</button>`}
         ${S.api.isDemo ? "" : `<button class="btn danger block" data-act="delete">Delete my account</button>`}
         <div style="max-width:220px;margin:18px auto 0;opacity:.9">${logo()}</div>
         <p class="faint small" style="text-align:center">Version ${CONFIG.VERSION}. Made in Canada by MKE Group Inc.</p>
-      </div>
+      </section>
       </div>
       </div>
     </div>
   </div>
   ${bottomNav("me")}`;
+  settingsLayout(root, ["Your profile", "Language", "On a call", "Records and departments", "Help and guides", "Account"]);
 
   root.querySelector("#me-form").addEventListener("submit", async (e) => {
     e.preventDefault();
