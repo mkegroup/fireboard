@@ -17,6 +17,7 @@ import { PLANS, QUOTE_ABOVE, isCustom, planBySize, planOfPrice, priceFor, syncSe
 import { pushTo } from "../_shared/push.ts";
 import { emails, mailOwnersOnce } from "../_shared/owner-mail.ts";
 import { logError } from "../_shared/admin.ts";
+import { applyPendingCredit, creditReferred } from "../_shared/referrals.ts";
 
 const stripe = makeStripe(env("STRIPE_SECRET_KEY"));
 
@@ -237,6 +238,9 @@ Deno.serve(lockedCors(async (req) => {
         ...(keepTrial ? { trial_end: trialEnd } : {}),
         ...(TAX ? { automatic_tax: { enabled: true } } : {}),
       });
+      // Referral month free, and any credit earned before there was a billing account.
+      await creditReferred(stripe, admin, dept_id, customer).catch((e) => logError(admin, "referral credit (invoice plan)", e, dept_id));
+      await applyPendingCredit(stripe, admin, dept_id, customer).catch((e) => logError(admin, "referral credit (pending)", e, dept_id));
       // The webhook does this too. Doing it here means the app updates right away.
       await admin.from("departments").update({
         stripe_subscription_id: sub.id,

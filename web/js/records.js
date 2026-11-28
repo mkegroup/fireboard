@@ -4,6 +4,7 @@ import { esc, initials, colorFor, dateLabel, formData, download, csv, slug, toda
 import { icon, toast, openSheet, confirmSheet, field, input, select, textarea } from "./ui.js";
 import { bindActions, bottomNav, demoStrip, accessBanner } from "./app.js";
 import { openImport } from "./importer.js";
+import { isAway } from "./reports.js";
 
 const canEdit = () => isOfficer() && hasAccess();
 
@@ -37,6 +38,7 @@ export function recordsView(root, tab) {
         </div>
         <nav class="views" style="border:0">
           ${[["roster", "Roster"], ["training", "Training"], ["equipment", "Equipment"]].map(([k, l]) => `<a href="#/records/${k}" role="tab" aria-selected="${tab === k}" class="${tab === k ? "on" : ""}">${l}</a>`).join("")}
+          ${isOfficer() ? `<a href="#/reports" class="hide-desk">${icon("chart", "sm")} Reports</a>` : ""}
         </nav>
       </div></header>
       <div class="wrap" style="padding-top:14px;padding-bottom:30px">
@@ -74,7 +76,7 @@ export function recordsView(root, tab) {
           <div class="avatar" style="background:${colorFor(m.name)}">${esc(initials(m.name))}</div>
           <div class="grow">
             <div class="title">${esc(m.name)}</div>
-            <div class="meta">${esc([m.rank, m.crew, m.call_sign].filter(Boolean).join(", "))}${m.user_id ? "" : ", no app"}</div>
+            <div class="meta">${esc([m.rank, m.crew, m.call_sign].filter(Boolean).join(", "))}${m.user_id ? "" : ", no app"}${isAway(m) ? ` · <span class="away">${esc(m.away_until ? `Away until ${dateLabel(m.away_until + "T12:00:00")}` : "Away")}</span>` : ""}</div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
             <span class="faint small">${hoursFor(m.id)}h training</span>

@@ -2,9 +2,9 @@
 import { CONFIG } from "./config.js";
 
 const DEPT_COLS =
-  "id, name, created_at, invite_code, scanner_url, scanner_label, settings, trial_ends_at, subscription_status, current_period_end, past_due_since, seat_count, plan_interval, plan_invoice, plan_cancel_at, plan_amount, plan_custom, seats_paid, seats_billed, join_approval";
+  "id, name, created_at, invite_code, scanner_url, scanner_label, settings, trial_ends_at, subscription_status, current_period_end, past_due_since, seat_count, plan_interval, plan_invoice, plan_cancel_at, plan_amount, plan_custom, seats_paid, seats_billed, join_approval, ref_code, referred_by";
 const MEMBER_COLS =
-  "id, dept_id, user_id, role, active, name, rank, call_sign, crew, phone, radio, years, certifications, notes, ec_name, ec_rel, ec_phone, chat_alerts, created_at";
+  "id, dept_id, user_id, role, active, name, rank, call_sign, crew, phone, radio, years, certifications, notes, ec_name, ec_rel, ec_phone, chat_alerts, availability, away_until, away_note, created_at";
 
 function must({ data, error }) {
   if (error) throw error;
@@ -430,6 +430,36 @@ export function createApi() {
     },
 
     // ---------------- training ----------------
+    /** Everything the reports need since a date: calls, who was on them, and the status timeline. */
+    async activity(deptId, fromIso) {
+      const all = async (build) => {
+        const out = [];
+        for (let i = 0; i < 20; i++) {
+          const rows = must(await build().range(i * 1000, i * 1000 + 999));
+          out.push(...rows);
+          if (rows.length < 1000) break;
+        }
+        return out;
+      };
+      const [incidents, personnel, events] = await Promise.all([
+        all(() => sb.from("incidents").select("id, name, call_type, address, status, source, started_at, closed_at, report").eq("dept_id", deptId).gte("started_at", fromIso).order("started_at")),
+        all(() => sb.from("incident_personnel").select("incident_id, member_id, name, rank, status, mutual_aid_id, created_at").eq("dept_id", deptId).gte("created_at", fromIso).order("created_at")),
+        all(() => sb.from("incident_events").select("incident_id, at, kind, message").eq("dept_id", deptId).in("kind", ["status", "unit", "par", "missing", "personnel"]).gte("at", fromIso).order("at")),
+      ]);
+      return { incidents, personnel, events };
+    },
+    async saveIncidentReport(id, report) {
+      must(await sb.rpc("save_incident_report", { p_incident: id, p_report: report }));
+    },
+    async referralPreview(code) {
+      return must(await sb.rpc("referral_preview", { p_code: code }));
+    },
+    async claimReferral(deptId, code) {
+      return must(await sb.rpc("claim_referral", { p_dept: deptId, p_code: code }));
+    },
+    async myReferrals(deptId) {
+      return must(await sb.rpc("my_referrals", { p_dept: deptId })) || [];
+    },
     async listTraining(deptId) {
       return must(await sb.from("training_sessions").select("*").eq("dept_id", deptId).order("session_date", { ascending: false }));
     },

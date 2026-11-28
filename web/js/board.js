@@ -241,6 +241,11 @@ export function boardView(root, incidentId) {
     const pars = st.events.filter((e) => e.kind === "par" && /^PAR (check called|closed)/.test(e.message));
     const c = counts();
     return `
+      ${isOfficer() ? `<a class="panel eoc-cta no-print" href="#/incident/${incidentId}/report">
+        <span class="eoc-ic">${icon("log")}</span>
+        <span class="grow"><b>End-of-call report</b><small>${inc.report?.status === "complete" ? "Complete. Open it to print or copy for OFM." : inc.report ? "Draft saved. Finish it and mark it complete." : "Times are filled in from the board. Takes a few minutes."}</small></span>
+        <span class="btn sm ${inc.report?.status === "complete" ? "" : "primary"}">${inc.report?.status === "complete" ? "Open" : inc.report ? "Finish" : "Start"}</span>
+      </a>` : ""}
       <div class="btn-row no-print" style="margin-bottom:14px">
         <button class="btn" data-act="download">${icon("download", "sm")} Download report</button>
         <button class="btn" data-act="print">${icon("print", "sm")} Print</button>
@@ -539,7 +544,7 @@ export function boardView(root, incidentId) {
           <div class="list" style="max-height:38dvh;overflow-y:auto" data-roster>${avail.map((m) => `
             <button type="button" class="row" data-add="${m.id}" data-name="${esc(m.name.toLowerCase())}">
               <div class="avatar" style="background:${colorFor(m.name)}">${esc(initials(m.name))}</div>
-              <div class="grow"><div class="title">${esc(m.name)}</div><div class="meta">${esc([m.rank, m.crew].filter(Boolean).join(", "))}${m.user_id ? "" : ", no app"}</div></div>
+              <div class="grow"><div class="title">${esc(m.name)}</div><div class="meta">${esc([m.rank, m.crew].filter(Boolean).join(", "))}${m.user_id ? "" : ", no app"}${m.availability === "away" && (!m.away_until || m.away_until >= new Date().toISOString().slice(0, 10)) ? ` · <span class="away">${esc(m.away_until ? t("Away until {d}", { d: new Date(m.away_until + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) }) : t("Away"))}</span>` : ""}</div></div>
               ${icon("plus", "sm")}
             </button>`).join("")}</div>
           <p class="hint">Tap names to add them as Responding. Add as many as you need.</p>
@@ -674,6 +679,7 @@ export function boardView(root, incidentId) {
     if (scanner) items.push(["scanner", icon(playing ? "stop" : "radio"), playing ? "Stop scanner" : "Listen to scanner", S.dept.scanner_label || "Live audio feed"]);
     if (active() && officer()) items.push(["iocanc", icon("radio"), "Arrival report (IOCANC)", inc.iocanc ? "Saved, tap to edit" : "Build the radio script"]);
     if (active() && officer()) items.push(["edit", icon("log"), "Edit incident details", "Name, address, call type"]);
+    if (isOfficer()) items.push(["eoc", icon("log"), "End-of-call report", inc.report?.status === "complete" ? "Complete" : "Times filled in from the board"]);
     items.push(["download", icon("download"), "Download report", "Text file with the full log"]);
     const sun = document.documentElement.dataset.theme === "sun";
     items.push(["theme", icon(sun ? "moon" : "sun"), sun ? "Night screen" : "Sunlight screen", sun ? "Dark, for night calls" : "High contrast, for daylight"]);
@@ -732,6 +738,7 @@ export function boardView(root, incidentId) {
       },
     }),
     download: () => download(`${slug(st.incident.name)}-${st.incident.started_at.slice(0, 10)}.txt`, reportText()),
+    eoc: () => { location.hash = `#/incident/${incidentId}/report`; },
     "close-inc": async () => {
       const inN = st.personnel.filter((p) => ["IN", "MISSING"].includes(p.status)).length;
       if (!(await confirmSheet({

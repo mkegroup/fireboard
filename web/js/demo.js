@@ -21,6 +21,7 @@ function seed() {
       trial_ends_at: new Date(now + 24 * 86400000).toISOString(), subscription_status: "none",
       current_period_end: null, past_due_since: null, seat_count: 9,
       plan_interval: null, plan_invoice: false, plan_cancel_at: null, plan_amount: null, plan_custom: false,
+      ref_code: "DEMO7R2K", referred_by: null,
     }],
     members: [],
     medical: [],
@@ -63,10 +64,18 @@ function seed() {
           ? [{ name: "NFPA 1021 Officer I", date: "2022-10-02", expiry: "" }, { name: "Pump Operations", date: "2021-06-20", expiry: "" }]
           : [],
       notes: null, ec_name: null, ec_rel: null, ec_phone: null,
-      created_at: new Date(now - 9 * 86400000).toISOString(),
+      availability: name === "Pat Nolan" ? "away" : "available",
+      away_until: name === "Pat Nolan" ? new Date(now + 5 * 86400000).toISOString().slice(0, 10) : null,
+      away_note: name === "Pat Nolan" ? "Away for work" : null,
+      created_at: new Date(now - 400 * 86400000).toISOString(),
     });
   }
   const m = (n) => db.members.find((x) => x.name === n);
+  const exp = (days) => new Date(now + days * 86400000).toISOString().slice(0, 10);
+  m("Jordan MacLeod").certifications = [{ name: "NFPA 1021 Officer II", date: "2021-04-10", expiry: "" }, { name: "First Aid / CPR", date: "2025-01-20", expiry: exp(210) }, { name: "DZ licence", date: "2019-06-01", expiry: exp(520) }];
+  m("Chris Walsh").certifications = [{ name: "Primary Care Paramedic", date: "2020-09-01", expiry: exp(300) }, { name: "First Aid / CPR", date: "2024-12-10", expiry: exp(19) }];
+  m("Mike Brown").certifications = [{ name: "Pump Operations", date: "2022-03-14", expiry: "" }, { name: "DZ licence", date: "2018-02-02", expiry: exp(52) }];
+  m("Ana Tremblay").certifications = [{ name: "NFPA 1001 Level II", date: "2023-11-05", expiry: "" }, { name: "Ice water rescue", date: "2023-01-15", expiry: exp(-9) }];
   db.medical.push({ member_id: m("Chris Walsh").id, dept_id: DEPT, blood_type: "O+", allergies: "Bee stings", conditions: "", medications: "", epipen: "Carries own" });
 
   // Active incident
@@ -156,7 +165,16 @@ function seed() {
   old(3, "Chimney fire", "88 Lake Rd", 41);
   old(8, "MVC, two vehicles", "Concession 4 at Lakeshore Rd", 74);
   old(15, "Grass fire", "Lakeshore Rd", 55);
+  const rr = rng(3);
+  for (const [n, type] of [["Chimney fire", "Structure"], ["MVC, two vehicles", "MVC"], ["Grass fire", "Grass / brush"]]) {
+    const i = db.incidents.find((x) => x.name === n);
+    i.call_type = type;
+    crewCall(db, m, rr, i.id, Date.parse(i.started_at), (Date.parse(i.closed_at) - Date.parse(i.started_at)) / min, type !== "Grass / brush", type);
+  }
+  history(db, m);
 
+  // A year of training: the second and fourth Thursday, plus the three recent ones below.
+  trainingHistory(db, m);
   // Training
   const tr = (daysAgo, title, kind, hours, instructor, who) => {
     const s = { id: id("tr"), dept_id: DEPT, title, session_date: new Date(now - daysAgo * 86400000).toISOString().slice(0, 10), location: "Station 1", kind, hours, instructor, notes: null, attendance_open: false, created_by: ME, created_at: new Date().toISOString() };
@@ -182,6 +200,73 @@ function seed() {
   eq("24 ft extension ladder", "Ladders", "Available", "Engine 1", 1, 150);
   eq("AED", "Medical / EMS", "Available", "Rescue 3", 1, 25);
   return db;
+}
+
+// ---------- a believable year of calls for the reports (same every time) ----------
+function rng(seedN) { let x = seedN; return () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; }; }
+function history(db, m) {
+  const r = rng(42);
+  const pick = (arr) => arr[Math.floor(r() * arr.length)];
+  const types = [["Medical assist", 26], ["Alarm", 20], ["MVC", 14], ["Grass / brush", 11], ["Structure", 8], ["Other", 9], ["Vehicle fire", 5], ["Rescue", 5], ["Hazmat", 2]];
+  const names = { "Medical assist": "Medical assist", Alarm: "Alarm activation", MVC: "MVC", "Grass / brush": "Grass fire", Structure: "Structure fire", Other: "Public assist", "Vehicle fire": "Vehicle fire", Rescue: "Water rescue", Hazmat: "Fuel spill" };
+  const streets = ["Lake Rd", "Concession 4", "Mill Street", "Pine Ridge Rd", "Station Rd", "Hillcrest Ave", "County Rd 12", "Riverside Dr", "Birch Lane", "Cedar Hills Rd", "Maple Crescent", "Highland Rd"];
+  const total = types.reduce((t, x) => t + x[1], 0);
+  for (let d = 365; d > 17; d -= 1) {
+    // About 85 calls a year, a little busier in summer.
+    const month = new Date(now - d * 86400000).getMonth();
+    const chance = 0.2 + (month >= 4 && month <= 8 ? 0.08 : 0);
+    if (r() > chance) continue;
+    let w = r() * total, type = types[0][0];
+    for (const [t, n] of types) { if ((w -= n) <= 0) { type = t; break; } }
+    const start = now - d * 86400000 + Math.floor(r() * 86400000 * 0.9);
+    const big = type === "Structure" || type === "Rescue";
+    const mins = big ? 70 + Math.floor(r() * 120) : 20 + Math.floor(r() * 60);
+    const iid = id("inc");
+    db.incidents.push({ id: iid, dept_id: DEPT, name: names[type], address: `${10 + Math.floor(r() * 400)} ${pick(streets)}`, call_type: type,
+      status: "closed", source: r() < 0.7 ? "dispatch" : "app", started_at: new Date(start).toISOString(), started_by: ME,
+      closed_at: new Date(start + mins * min).toISOString(), par_started_at: null, iocanc: null, lat: null, lng: null });
+    crewCall(db, m, r, iid, start, mins, big, type);
+  }
+}
+const CREW = ["Jordan MacLeod", "Tess MacDonald", "Sam Riopelle", "Mike Brown", "Ana Tremblay", "Chris Walsh", "Dan Lafleur", "Pat Nolan", "Bea Dumont", "Ken Arsenault", "Lou Seguin", "Gil Villeneuve"];
+const KEEN = { "Jordan MacLeod": 0.9, "Tess MacDonald": 0.85, "Sam Riopelle": 0.7, "Mike Brown": 0.75, "Ana Tremblay": 0.55, "Chris Walsh": 0.6, "Dan Lafleur": 0.65, "Pat Nolan": 0.35, "Bea Dumont": 0.5, "Ken Arsenault": 0.3, "Lou Seguin": 0.25, "Gil Villeneuve": 0.4 };
+/** Who came to a past call, how fast, and the status timeline that goes with it. */
+function crewCall(db, m, r, iid, start, mins, big, type) {
+  const crew = CREW, keen = KEEN;
+    const ev = (t, kind, message) => db.events.push({ id: seq++, incident_id: iid, dept_id: DEPT, at: new Date(t).toISOString(), actor: "System", kind, message });
+    ev(start, "incident", `Incident created${r() < 0.7 ? " from dispatch" : ""} (${type})`);
+    const lead = r() < 0.6 ? "Jordan MacLeod" : "Tess MacDonald";
+    const going = crew.filter((n) => n === lead || r() < keen[n] * (big ? 1.1 : 0.8));
+    let firstScene = Infinity;
+    for (const n of going) {
+      const mem = m(n);
+      const respond = n === lead ? start + 20000 : start + (90 + r() * 420) * 1000;
+      const scene = respond + (5 + r() * 9) * min;
+      firstScene = Math.min(firstScene, scene);
+      db.personnel.push({ id: id("p"), incident_id: iid, dept_id: DEPT, member_id: mem.id, user_id: mem.user_id, name: n, rank: mem.rank, crew: mem.crew,
+        status: "OUT", no_radio: false, apparatus_id: null, mutual_aid_id: null, par_ack_at: null, status_changed_at: new Date(start + mins * min).toISOString(), created_at: new Date(respond).toISOString() });
+      ev(respond, "personnel", `${n} added to board (Responding)`);
+      ev(scene, "status", `${n}: Responding to Staged`);
+    }
+    ev(firstScene - 30000, "unit", "Apparatus Engine 1: Responding to On Scene");
+    db.apparatus.push({ id: id("app"), incident_id: iid, dept_id: DEPT, name: "Engine 1", kind: "Engine", status: "Available", created_at: new Date(start).toISOString() });
+    if (big) db.apparatus.push({ id: id("app"), incident_id: iid, dept_id: DEPT, name: "Tanker 2", kind: "Tanker", status: "Available", created_at: new Date(start).toISOString() });
+    if (big || r() < 0.3) { ev(start + (mins * 0.4) * min, "par", "PAR check called"); ev(start + (mins * 0.4 + 1) * min, "par", `PAR closed: ${going.length} of ${going.length} confirmed`); }
+  ev(start + mins * min, "incident", "Incident closed");
+  void type;
+}
+function trainingHistory(db, m) {
+  const r = rng(7);
+  const topics = [["Pump operations", "Pump Operations", 3], ["SCBA and air management", "SCBA", 2.5], ["Ladders", "Ladders", 2], ["Search and rescue", "Search & Rescue", 3], ["Hose advancement", "Hose", 2.5], ["Vehicle extrication", "Vehicle Extrication", 3], ["First aid and CPR", "Medical", 2], ["Water supply and tanker shuttle", "Water Supply", 3], ["Ice and water rescue", "Water Rescue", 3], ["Fire behaviour", "Classroom", 2], ["Hazmat awareness", "Hazmat", 2], ["Radio and incident command", "Incident Command", 2]];
+  const crew = ["Jordan MacLeod", "Tess MacDonald", "Sam Riopelle", "Mike Brown", "Ana Tremblay", "Chris Walsh", "Dan Lafleur", "Pat Nolan", "Bea Dumont", "Ken Arsenault", "Lou Seguin", "Gil Villeneuve"];
+  let k = 0;
+  for (let d = 360; d > 24; d -= 14) {
+    const [title, kind, hours] = topics[k++ % topics.length];
+    const date = new Date(now - d * 86400000).toISOString().slice(0, 10);
+    const s = { id: id("tr"), dept_id: DEPT, title, session_date: date, location: "Station 1", kind, hours, instructor: k % 3 ? "Tess MacDonald" : "Jordan MacLeod", notes: null, attendance_open: false, created_by: ME, created_at: new Date(now - d * 86400000).toISOString(), updated_at: new Date(now - d * 86400000).toISOString() };
+    db.training.push(s);
+    for (const n of crew) if (r() < (n === "Jordan MacLeod" || n === "Tess MacDonald" ? 0.9 : n === "Ken Arsenault" || n === "Lou Seguin" ? 0.35 : 0.65)) db.attendance.push({ session_id: s.id, member_id: m(n).id, dept_id: DEPT, self_marked: false, marked_at: s.created_at });
+  }
 }
 
 export function createDemoApi() {
@@ -303,9 +388,28 @@ export function createDemoApi() {
       if (row) Object.assign(row, data); else db.medical.push({ member_id: mid, dept_id: DEPT, ...data });
     },
 
-    async listIncidents(_d, { status } = {}) {
+    async listIncidents(_d, { status, limit = 50 } = {}) {
       await wait();
-      return clone(db.incidents.filter((i) => !status || i.status === status).sort((a, b) => b.started_at.localeCompare(a.started_at)));
+      return clone(db.incidents.filter((i) => !status || i.status === status).sort((a, b) => b.started_at.localeCompare(a.started_at)).slice(0, limit));
+    },
+    async activity(_d, fromIso) {
+      await wait();
+      const inc = db.incidents.filter((i) => i.started_at >= fromIso).sort((a, b) => a.started_at.localeCompare(b.started_at));
+      const ids = new Set(inc.map((i) => i.id));
+      return clone({
+        incidents: inc.map(({ id: i, name, call_type, address, status, source, started_at, closed_at, report }) => ({ id: i, name, call_type, address, status, source, started_at, closed_at, report: report || null })),
+        personnel: db.personnel.filter((p) => ids.has(p.incident_id)),
+        events: db.events.filter((e) => ids.has(e.incident_id) && ["status", "unit", "par", "missing", "personnel"].includes(e.kind)).sort((a, b) => a.at.localeCompare(b.at)),
+      });
+    },
+    async saveIncidentReport(iid, report) { const i = db.incidents.find((x) => x.id === iid); if (i) i.report = report; },
+    async referralPreview() { return null; },
+    async claimReferral() { return false; },
+    async myReferrals() {
+      return [
+        { name: "Lakeview Fire", joined_at: new Date(now - 40 * 86400000).toISOString(), paying: true, credited: true },
+        { name: "Cedar Hills Fire", joined_at: new Date(now - 6 * 86400000).toISOString(), paying: false, credited: false },
+      ];
     },
     async startIncident(_d, { name, address, call_type }) {
       const inc = { id: id("inc"), dept_id: DEPT, name, address: address || null, call_type: call_type || null, status: "active", source: "app", started_at: new Date().toISOString(), started_by: ME, closed_at: null, par_started_at: null, iocanc: null };

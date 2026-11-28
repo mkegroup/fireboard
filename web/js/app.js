@@ -14,6 +14,7 @@ import { recordsView, openMemberProfile } from "./records.js";
 import { connectionsView } from "./connections.js";
 import { mountChat, lastSeen } from "./chat.js";
 import { adminView } from "./admin.js";
+import { reportsView, reportView, myRecordHtml, referralHtml, isAway } from "./reports.js";
 import { openImport } from "./importer.js";
 import { bestDirections, addressPicker } from "./maps.js";
 import { getLocale, getLang, setLang, LANGS, startTranslating, t } from "./i18n.js";
@@ -58,6 +59,8 @@ async function boot() {
   const joinMatch = location.hash.match(/^#\/join\/([A-Za-z0-9]{4,10})/);
   if (joinMatch) pendingJoinCode = joinMatch[1].toUpperCase();
   if (params.get("join")) pendingJoinCode = params.get("join").toUpperCase();
+  // Referral links (?ref=CODE) are kept until a department is made with them.
+  if (/^[A-Za-z0-9]{6,10}$/.test(params.get("ref") || "")) { try { localStorage.setItem("fgb_ref", params.get("ref").toUpperCase()); } catch { /* private mode */ } track("ref", params.get("ref")); }
   // Keep the invite code through the confirm-your-email step, which reloads the app.
   try {
     if (pendingJoinCode) localStorage.setItem("fgb_join", pendingJoinCode);
@@ -258,7 +261,9 @@ function route() {
   const h = location.hash || "#/";
   if (h.startsWith("#/plan")) track("plan", "looked at plans and pricing");
   let m;
-  if ((m = h.match(/^#\/incident\/([\w-]+)/))) cleanup = boardView(root, m[1]);
+  if ((m = h.match(/^#\/incident\/([\w-]+)\/report/))) cleanup = reportView(root, m[1]);
+  else if ((m = h.match(/^#\/incident\/([\w-]+)/))) cleanup = boardView(root, m[1]);
+  else if (h.startsWith("#/reports")) cleanup = isOfficer() ? reportsView(root) : (go("#/"), null);
   else if ((m = h.match(/^#\/records(?:\/(\w+))?/))) cleanup = recordsView(root, m[1] || "roster");
   else if (h.startsWith("#/dept")) cleanup = deptView();
   else if (h.startsWith("#/me")) cleanup = meView();
@@ -361,11 +366,13 @@ export function bottomNav(active) {
   const dot = planNeedsAttention();
   const chatDot = active !== "chat" && chatUnread();
   // Admin (MKE Group only) shows in the side menu on a computer, and under Me on a phone.
-  const side = S.isAdmin ? [...items, ["#/admin", "admin", "wrench", "Admin"]] : items;
+  // Reports: officers, in the side menu on a computer. On a phone it's a tab in Records.
+  const withReports = isOfficer() ? [...items.slice(0, 3), ["#/reports", "reports", "chart", "Reports"], ...items.slice(3)] : items;
+  const side = S.isAdmin ? [...withReports, ["#/admin", "admin", "wrench", "Admin"]] : withReports;
   const item = ([href, key, ic, label]) => `<a href="${href}" data-nav="${key}" class="${active === key ? "on" : ""}" ${active === key ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${(key === "plan" && dot) || (key === "chat" && chatDot) ? `<i class="nav-dot" aria-label="${key === "chat" ? "New messages" : "Needs attention"}"></i>` : ""}</a>`;
   const d = S.dept;
   const many = S.memberships.length > 1;
-  return `<nav class="bottomnav no-print" aria-label="Main"><div class="bottomnav-in" style="--n:${items.length}">${items.map(item).join("")}</div></nav>
+  return `<nav class="bottomnav no-print" aria-label="Main"><div class="bottomnav-in" style="--n:${items.length}">${items.map((x) => (active === "reports" && x[1] === "records" ? item(x).replace('class=""', 'class="on"') : item(x))).join("")}</div></nav>
   <aside class="sidenav no-print" aria-label="Main">
     <a href="#/" class="sidenav-logo" aria-label="Fire Ground Board home">${logo()}</a>
     ${d ? `<${many ? 'button data-global="switch"' : "div"} class="sidenav-dept"><span class="grow"><b>${esc(d.name)}</b><small>${esc(S.me?.rank || "")}${S.me?.role && S.me.role !== "member" ? `, ${S.me.role === "owner" ? "owner" : "officer"}` : ""}</small></span>${many ? icon("chev", "sm") : ""}</${many ? "button" : "div"}>` : ""}
@@ -473,6 +480,15 @@ function renderAuth(mode = "email") {
   root.querySelector("#try-demo")?.addEventListener("click", startDemo);
   root.querySelector("#hero-demo")?.addEventListener("click", () => { track("hero_demo", "tapped See it on a real call"); startDemo(); });
   root.querySelector("#hero-video")?.addEventListener("click", () => { track("hero_video", "watched the walkthrough video"); watchVideo(); });
+  // Came from another department's referral link: say who, and what they get.
+  const refCode = (() => { try { return localStorage.getItem("fgb_ref"); } catch { return null; } })();
+  if (refCode && !IS_NATIVE && S.api?.referralPreview) {
+    S.api.referralPreview(refCode).then((name) => {
+      const host = root.querySelector(".auth-body-in");
+      if (!name || !host || host.querySelector(".ref-banner")) return;
+      host.insertAdjacentHTML("afterbegin", `<div class="banner ref-banner">${icon("shield")}<div class="grow"><b>${esc(t("Invited by {name}", { name }))}</b><br><span class="muted">${esc(t("Set up your department and your first month is free once you choose a plan."))}</span></div></div>`);
+    }).catch(() => {});
+  }
   root.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
   root.querySelector('[data-act="help"]').addEventListener("click", () => helpSheet());
   const err = root.querySelector("#auth-err");
@@ -674,6 +690,8 @@ async function renderOnboarding(code = "") {
     if (!f.name) throw new Error("Enter your name.");
     const deptId = await S.api.createDepartment(f.dept, f.name, f.rank || "Chief");
     track("dept", f.dept);
+    const ref = (() => { try { return localStorage.getItem("fgb_ref"); } catch { return null; } })();
+    if (ref) { await S.api.claimReferral(deptId, ref).catch(() => false); try { localStorage.removeItem("fgb_ref"); } catch { /* private mode */ } }
     localStorage.setItem("fgb_dept", deptId);
     location.hash = "#/";
     await afterSignIn();
@@ -1068,7 +1086,7 @@ function deptView() {
             <button class="row" data-act="member" data-id="${m.id}">
               <div class="avatar" style="background:${colorFor(m.name)}">${esc(initials(m.name))}</div>
               <div class="grow"><div class="title">${esc(m.name)}${m.user_id === S.user.id ? ' <span class="faint" style="font-weight:600">(you)</span>' : ""}</div>
-              <div class="meta">${esc(m.rank)}${m.crew ? `, ${esc(m.crew)}` : ""}</div></div>
+              <div class="meta">${esc(m.rank)}${m.crew ? `, ${esc(m.crew)}` : ""}${isAway(m) ? ` · <span class="away">${esc(m.away_until ? t("Away until {d}", { d: dateLabel(m.away_until + "T12:00:00") }) : t("Away"))}</span>` : ""}</div></div>
               ${m.role !== "member" ? `<span class="pill">${m.role === "owner" ? "Owner" : "Officer"}</span>` : ""}
             </button>`).join("")}</div>
           <p class="hint">Owners manage billing and roles. Officers run incidents and records. Members join boards and update their own status. People without the app live in Records, Roster.</p>
@@ -1086,6 +1104,11 @@ function deptView() {
             <span class="btn sm ${paid ? "" : "primary"}">${paid ? "View plan" : isOwner() ? "Choose a plan" : "View plan"}</span>
           </a>
         </section>`}
+
+        ${(isOwner() || S.api.isDemo) && !IS_NATIVE ? `<section class="section">
+          <div class="section-head"><div class="h2">${esc(t("Refer a department"))}</div></div>
+          <div data-referral><div class="spinner"></div></div>
+        </section>` : ""}
 
         ${isOfficer() ? `
         <section class="section">
@@ -1149,7 +1172,9 @@ function deptView() {
       </div>
     </div>
     ${bottomNav("dept")}`;
-    settingsLayout(root, ["Plan", "Waiting for approval", "Invite your crew", "Members", "Trucks", "Equipment locations", "Connections", "Scanner feed", "Department name"]);
+    settingsLayout(root, ["Plan", "Refer a department", "Waiting for approval", "Invite your crew", "Members", "Trucks", "Equipment locations", "Connections", "Scanner feed", "Department name"]);
+    const refEl = root.querySelector("[data-referral]");
+    if (refEl) referralHtml().then((h) => { if (refEl.isConnected) refEl.innerHTML = h || `<p class="muted">${esc(t("Your referral link isn't ready yet. Check back in a minute."))}</p>`; });
     bindForms();
   };
 
@@ -1244,6 +1269,14 @@ function deptView() {
   }
 
   const off = bindActions(root, {
+    "ref-copy": async () => { const v = root.querySelector("[data-ref-link]")?.value; if (v) { await copyText(v); toast(t("Link copied.")); } },
+    "ref-share": async () => {
+      const link = root.querySelector("[data-ref-link]")?.value;
+      if (!link) return;
+      const text = t("We use Fire Ground Board for accountability on calls and our training records. Sign up with this link and your first month is free:");
+      if (navigator.share) { try { await navigator.share({ title: "Fire Ground Board", text, url: link }); return; } catch { /* cancelled */ } }
+      await copyText(`${text}\n${link}`); toast(t("Link copied."));
+    },
     "share-invite": async () => {
       const link = root.querySelector("#invite-link").value;
       const text = `${t("Join {dept} on Fire Ground Board. Invite code: {code}", { dept: S.dept.name, code: S.dept.invite_code })}\n${link}`;
@@ -1658,6 +1691,18 @@ function stationChatView() {
 // ============================================================
 // Me
 // ============================================================
+function availHtml() {
+  const m = S.me;
+  const away = isAway(m);
+  return `<div class="segment avail-seg" role="radiogroup" aria-label="${esc(t("Availability"))}">
+      <button data-act="avail" data-k="available" role="radio" aria-checked="${!away}" class="${away ? "" : "on"}">${esc(t("Available for calls"))}</button>
+      <button data-act="avail" data-k="away" role="radio" aria-checked="${away}" class="${away ? "on" : ""}">${esc(t("Away"))}</button>
+    </div>
+    ${away ? `<div class="grid2" style="margin-top:12px">${field(t("Away until"), input("away_until", m.away_until || "", 'type="date"'))}${field(t("Note for officers (optional)"), input("away_note", m.away_note || "", 'maxlength="120" placeholder="' + esc(t("e.g. Working nights this week")) + '"'))}</div>
+      <button class="btn block" data-act="avail-save" style="margin-top:4px">${esc(t("Save"))}</button>
+      ${m.away_until ? `<p class="hint">${esc(t("You'll show as available again after {d}.", { d: dateLabel(m.away_until + "T12:00:00") }))}</p>` : ""}` : ""}`;
+}
+
 function meView() {
   const m = S.me;
   root.innerHTML = `
@@ -1682,6 +1727,17 @@ function meView() {
         ${field("Phone", input("phone", m.phone || "", 'type="tel" autocomplete="tel"'))}
         <button class="btn block" style="margin-top:16px">Save my details</button>
       </form>
+      </section>
+
+      <section class="section">
+        <div class="section-head"><div class="h2">${esc(t("My record"))}</div><span class="muted small">${esc(t("This year"))}</span></div>
+        <div data-my-record><div class="spinner"></div></div>
+      </section>
+
+      <section class="section">
+        <div class="section-head"><div class="h2">${esc(t("Availability"))}</div></div>
+        <div class="panel" data-avail>${availHtml()}</div>
+        <p class="hint">${esc(t("Officers see this on the roster, so they know who to expect on a call."))}</p>
       </section>
       </div>
       <div class="col">
@@ -1747,7 +1803,20 @@ function meView() {
     </div>
   </div>
   ${bottomNav("me")}`;
-  settingsLayout(root, ["Your profile", "Language", "On a call", "Records and departments", "Help and guides", "Account"]);
+  settingsLayout(root, ["Your profile", "My record", "Availability", "Language", "On a call", "Records and departments", "Help and guides", "Account"]);
+  let printRecord = null;
+  myRecordHtml().then(({ html, print }) => {
+    const el = root.querySelector("[data-my-record]");
+    if (el) { el.innerHTML = html; printRecord = print; }
+  }).catch(() => { const el = root.querySelector("[data-my-record]"); if (el) el.innerHTML = `<p class="muted">${esc(t("Couldn't load your record. Try again in a minute."))}</p>`; });
+  const saveAvail = async (patch) => {
+    try {
+      await S.api.updateMember(S.me.id, patch);
+      Object.assign(S.me, patch);
+      root.querySelector("[data-avail]").innerHTML = availHtml();
+      toast(patch.availability === "away" ? t("Saved. Officers will see you're away.") : t("Saved. You're showing as available."));
+    } catch (e) { toast(friendlyError(e), true); }
+  };
 
   root.querySelector("#me-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1785,6 +1854,19 @@ function meView() {
     catch (ex) { e.target.checked = !on; toast(friendlyError(ex), true); }
   });
   return bindActions(root, {
+    "record-pdf": () => (printRecord ? printRecord() : toast(t("One moment, your record is still loading."))),
+    avail: (b) => {
+      if (S.api.isDemo && b.dataset.k === S.me.availability) return;
+      if (b.dataset.k === "available") return saveAvail({ availability: "available", away_until: null, away_note: null });
+      S.me.availability = "away";
+      if (S.me.away_until && S.me.away_until < new Date().toISOString().slice(0, 10)) S.me.away_until = null;
+      root.querySelector("[data-avail]").innerHTML = availHtml();
+    },
+    "avail-save": () => {
+      const until = root.querySelector('[name="away_until"]')?.value || null;
+      const note = (root.querySelector('[name="away_note"]')?.value || "").trim().slice(0, 120) || null;
+      saveAvail({ availability: "away", away_until: until, away_note: note });
+    },
     theme: (b) => {
       setTheme(b.dataset.k);
       root.querySelectorAll('[data-act="theme"]').forEach((x) => { const on = x.dataset.k === b.dataset.k; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); });

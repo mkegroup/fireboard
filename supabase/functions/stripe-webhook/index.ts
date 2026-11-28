@@ -5,6 +5,7 @@ import { adminClient, env } from "../_shared/util.ts";
 import { PLANS, planOfPrice } from "../_shared/seats.ts";
 import { logError, logEvent, sweepAdminEvents } from "../_shared/admin.ts";
 import { emails, mailOwnersOnce } from "../_shared/owner-mail.ts";
+import { applyPendingCredit, creditReferred, creditReferrer } from "../_shared/referrals.ts";
 
 const stripe = makeStripe(env("STRIPE_SECRET_KEY"));
 const crypto = Stripe.createSubtleCryptoProvider();
@@ -92,6 +93,13 @@ Deno.serve(async (req) => {
             sub.metadata = { ...sub.metadata, dept_id: s.client_reference_id };
           }
           await applySubscription(sub);
+          const dept = sub.metadata?.dept_id;
+          const cust = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
+          if (dept) {
+            const admin = adminClient();
+            await creditReferred(stripe, admin, dept, cust).catch((e) => logError(admin, "referral credit (new department)", e, dept));
+            await applyPendingCredit(stripe, admin, dept, cust).catch((e) => logError(admin, "referral credit (pending)", e, dept));
+          }
         }
         break;
       }
@@ -114,6 +122,11 @@ Deno.serve(async (req) => {
           detail: `$${amount.toFixed(2)} ${(inv.currency ?? "cad").toUpperCase()}${inv.collection_method === "send_invoice" ? " by invoice" : " by card"}`,
           dept_id: d?.id ?? null, amount: paid ? amount : null, meta: { invoice: inv.id }, notify: paid,
         });
+        // First real payment from a referred department: the department that referred it gets a month free.
+        if (paid && d?.id) {
+          const who = await creditReferrer(stripe, admin, d.id).catch(async (e) => { await logError(admin, "referral credit (referrer)", e, d.id); return null; });
+          if (who) await logEvent(admin, { kind: "signup", title: `Referral paid off: ${who}`, detail: `${d.name} paid, so ${who} gets a free month.`, dept_id: d.id, meta: { referral: true }, notify: true });
+        }
         // Tell the department owner too, so they can fix it before the board pauses.
         if (!paid && d?.id && inv.id) {
           await mailOwnersOnce(admin, d.id, "payment_failed", inv.id, emails.paymentFailed(d.name, inv.collection_method === "send_invoice")).catch((e) => console.error("payment email", e));
