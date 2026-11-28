@@ -1034,7 +1034,7 @@ html.map-open .fab, html.map-open .chat-fab { visibility: hidden; }
    and a calmer side column on the home screen. Phones are unchanged.
    ============================================================ */
 .settings-nav { display: none; }
-.section[id] { scroll-margin-top: 20px; }
+.section[id] { scroll-margin-top: 96px; }
 @media (min-width: 1024px) {
   :root:not([data-theme="sun"]) { --muted: #c9c6be; --faint: #a19e96; }
   body { font-size: 17px; }
@@ -1053,14 +1053,19 @@ html.map-open .fab, html.map-open .chat-fab { visibility: hidden; }
   .settings { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 0 48px; align-items: start; }
   .settings-body { max-width: 760px; min-width: 0; }
   .settings-body > .section:first-child { margin-top: 8px; }
-  .settings-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 24px; padding-top: 14px; }
+  .settings-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 92px; padding-top: 14px; }
   .settings-nav a { display: block; padding: 10px 14px; border-radius: var(--r); text-decoration: none; color: var(--muted); font: 700 17px/1.2 var(--head); letter-spacing: .3px; border-left: 3px solid transparent; }
   .settings-nav a:hover { background: var(--raise); color: var(--text); }
   .settings-nav a.on { color: var(--text); background: rgba(0, 0, 0, .3); border-left-color: var(--red-hi); }
   :root[data-theme="sun"] .settings-nav a.on { background: rgba(0, 0, 0, .06); }
   .settings-body .section { margin-top: 34px; }
   .settings-body .section-head { margin-bottom: 12px; }
-  .settings-body .stack > .btn.block, .settings-body .section > .btn.block { max-width: 360px; }
+  .settings-body .section.stack { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .settings-body .section.stack > * { margin-top: 0; }
+  .settings-body .section.stack > .btn { width: 100%; max-width: 360px; }
+  .settings-body .section.stack > div:not(.section-head) { margin: 14px 0 0 !important; max-width: 180px !important; }
+  .settings-body .section.stack > p.faint { text-align: left !important; }
+  .settings-body .section > .btn.block { max-width: 360px; }
 
   /* home: setup checklist first, alerts as a calm card, roomier side column */
   .home-grid.has-side { grid-template-columns: minmax(0, 1fr) 380px; gap: 0 36px; }

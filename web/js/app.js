@@ -717,17 +717,27 @@ function settingsLayout(scope, order = []) {
     const a = e.target.closest("[data-sec]");
     if (!a) return;
     e.preventDefault();
+    clickedAt = Date.now();
+    mark(a.dataset.sec);
     document.getElementById(a.dataset.sec)?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   const mark = (id) => nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.dataset.sec === id));
-  if (links.length) mark(nav.querySelector("a").dataset.sec);
-  if ("IntersectionObserver" in window) {
-    const io = new IntersectionObserver((ents) => {
-      const vis = ents.filter((x) => x.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      if (vis) mark(vis.target.id);
-    }, { rootMargin: "-80px 0px -65% 0px" });
-    body.querySelectorAll("section[id], .section[id]").forEach((x) => io.observe(x));
-  }
+  const ids = [...nav.querySelectorAll("a")].map((a) => a.dataset.sec);
+  let clickedAt = 0;
+  // The section whose top has passed the upper third of the screen. At the very bottom of the page,
+  // the last sections can't scroll that far, so the last one lights up.
+  const spy = () => {
+    if (!nav.isConnected) { removeEventListener("scroll", spy); return; }
+    if (Date.now() - clickedAt < 900) return;
+    const bottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+    let cur = ids[0];
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el && el.getBoundingClientRect().top <= innerHeight * 0.33) cur = id;
+    }
+    mark(bottom ? ids[ids.length - 1] : cur);
+  };
+  if (ids.length) { mark(ids[0]); addEventListener("scroll", spy, { passive: true }); }
 }
 
 function homeView() {
