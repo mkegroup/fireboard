@@ -1,6 +1,7 @@
 // In-memory demo department. Same methods as api.js, nothing leaves the device.
 // A few scripted crew actions run while the board is open so it feels live.
 
+import { t } from "./i18n.js";
 const ME = "demo-user";
 const DEPT = "demo-dept";
 const now = Date.now();
@@ -92,20 +93,21 @@ function seed() {
   db.mutualAid.push({ id: "ma-1", incident_id: inc.id, dept_id: DEPT, name: "Lakeview FD", status: "Responding", notes: "Tanker, ETA 10 min", created_at: inc.started_at });
 
   const onBoard = [
-    ["Jordan MacLeod", "Staged", null, 22],
-    ["Tess MacDonald", "IN", e1.id, 18],
-    ["Sam Riopelle", "IN", e1.id, 18],
-    ["Mike Brown", "OUT", t2.id, 9],
-    ["Ana Tremblay", "Rehab", t2.id, 5],
-    ["Chris Walsh", "Staged", null, 14],
-    ["Dan Lafleur", "Responding", r3.id, 3],
+    ["Jordan MacLeod", "Staged", null, 22, 21.6],
+    ["Tess MacDonald", "IN", e1.id, 18, 21.2],
+    ["Sam Riopelle", "IN", e1.id, 18, 20.8],
+    ["Mike Brown", "OUT", t2.id, 9, 20.1],
+    ["Ana Tremblay", "Rehab", t2.id, 5, 19.4],
+    ["Chris Walsh", "Staged", null, 14, 16],
+    ["Dan Lafleur", "Responding", r3.id, 3, 3],
   ];
-  for (const [n, status, app, ago] of onBoard) {
+  // joined = minutes ago they tapped responding, so the end-of-call report shows real response times.
+  for (const [n, status, app, ago, joined] of onBoard) {
     const mem = m(n);
     db.personnel.push({
       id: id("p"), incident_id: inc.id, dept_id: DEPT, member_id: mem.id, user_id: mem.user_id, name: n,
       rank: mem.rank, crew: mem.crew, status, no_radio: n === "Chris Walsh", apparatus_id: app, mutual_aid_id: null,
-      par_ack_at: null, status_changed_at: new Date(now - ago * min).toISOString(), created_at: inc.started_at,
+      par_ack_at: null, status_changed_at: new Date(now - ago * min).toISOString(), created_at: new Date(now - joined * min).toISOString(),
     });
   }
   const ev = (ago, actor, kind, message) => db.events.push({ id: seq++, incident_id: inc.id, dept_id: DEPT, at: new Date(now - ago * min).toISOString(), actor, kind, message });
@@ -119,12 +121,12 @@ function seed() {
 
   const msg = (ago, who, body) => {
     const mem = m(who);
-    db.messages.push({ id: id("msg"), incident_id: inc.id, dept_id: DEPT, user_id: mem.user_id, sender: who, body, created_at: new Date(now - ago * min).toISOString() });
+    db.messages.push({ id: id("msg"), incident_id: inc.id, dept_id: DEPT, user_id: mem.user_id, sender: who, body: t(body), created_at: new Date(now - ago * min).toISOString() });
   };
   // Station chat
   const st = (ago, who, body, extra = {}) => {
     const mem = m(who);
-    const row = { id: id("msg"), incident_id: null, dept_id: DEPT, user_id: mem.user_id, sender: who, kind: "text", body, mentions: [], created_at: new Date(now - ago * min).toISOString(), ...extra };
+    const row = { id: id("msg"), incident_id: null, dept_id: DEPT, user_id: mem.user_id, sender: who, kind: "text", body: t(body), mentions: [], created_at: new Date(now - ago * min).toISOString(), ...extra };
     db.messages.push(row);
     return row;
   };
@@ -132,7 +134,7 @@ function seed() {
   const q = st(60 * 3, "Tess MacDonald", "Who can cover Saturday's open house at the station? Need two people from 10 to 2.");
   st(60 * 3 - 6, "Sam Riopelle", "I can do it.", { reply_to: q.id });
   st(60 * 2, "Mike Brown", "Engine 1 pump test done. Primer is sticking again, I left a note on the board.");
-  st(60 * 2 - 4, "Bea Dumont", "@Mike Brown thanks. I'll call the shop in the morning.", { mentions: [m("Mike Brown").user_id] });
+  st(60 * 2 - 4, "Bea Dumont", "@Mike Brown " + t("thanks. I'll call the shop in the morning."), { mentions: [m("Mike Brown").user_id] });
   const react = (msgRow, who, emoji) => db.reactions.push({ message_id: msgRow.id, user_id: m(who).user_id, emoji, name: who, dept_id: DEPT });
   react(pin, "Tess MacDonald", "👍");
   react(pin, "Sam Riopelle", "👍");
@@ -236,6 +238,9 @@ function crewCall(db, m, r, iid, start, mins, big, type) {
     const ev = (t, kind, message) => db.events.push({ id: seq++, incident_id: iid, dept_id: DEPT, at: new Date(t).toISOString(), actor: "System", kind, message });
     ev(start, "incident", `Incident created${r() < 0.7 ? " from dispatch" : ""} (${type})`);
     const lead = r() < 0.6 ? "Jordan MacLeod" : "Tess MacDonald";
+    // The lead started the call from the app, so reports leave them out of response times.
+    const call = db.incidents.find((x) => x.id === iid);
+    if (call) call.started_by = m(lead).user_id || call.started_by;
     const going = crew.filter((n) => n === lead || r() < keen[n] * (big ? 1.1 : 0.8));
     let firstScene = Infinity;
     for (const n of going) {
@@ -302,7 +307,7 @@ export function createDemoApi() {
   }
   function say(who, body) {
     const mem = db.members.find((x) => x.name === who);
-    const row = { id: id("msg"), incident_id: "demo-inc", dept_id: DEPT, user_id: mem?.user_id, sender: who, kind: "text", body, mentions: [], created_at: new Date().toISOString() };
+    const row = { id: id("msg"), incident_id: "demo-inc", dept_id: DEPT, user_id: mem?.user_id, sender: who, kind: "text", body: t(body), mentions: [], created_at: new Date().toISOString() };
     db.messages.push(row);
     notify("incident_messages", { eventType: "INSERT", new: clone(row) });
   }
@@ -397,7 +402,7 @@ export function createDemoApi() {
       const inc = db.incidents.filter((i) => i.started_at >= fromIso).sort((a, b) => a.started_at.localeCompare(b.started_at));
       const ids = new Set(inc.map((i) => i.id));
       return clone({
-        incidents: inc.map(({ id: i, name, call_type, address, status, source, started_at, closed_at, report }) => ({ id: i, name, call_type, address, status, source, started_at, closed_at, report: report || null })),
+        incidents: inc.map(({ id: i, name, call_type, address, status, source, started_at, started_by, closed_at, report }) => ({ id: i, name, call_type, address, status, source, started_at, started_by, closed_at, report: report || null })),
         personnel: db.personnel.filter((p) => ids.has(p.incident_id)),
         events: db.events.filter((e) => ids.has(e.incident_id) && ["status", "unit", "par", "missing", "personnel"].includes(e.kind)).sort((a, b) => a.at.localeCompare(b.at)),
       });

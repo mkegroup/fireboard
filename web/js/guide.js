@@ -29,6 +29,7 @@ const EN = {
       ["Call a PAR", "Watch who confirms and who gets flagged.", null],
       ["Try the Missing alarm", "Set one person to Missing so everyone hears it, then clear it.", null],
       ["Close it and look at the report", "Every incident keeps a timeline you can download.", null],
+      ["Fill in the end-of-call report", "On the closed call. The times come from the board, so it takes a few minutes.", null],
     ]],
     ["Go live", "Your next call", [
       ["Start the incident", "The first officer on the app starts it, or dispatch does if it's connected.", null],
@@ -40,6 +41,7 @@ const EN = {
       ["Use it on every call", "Even the small ones. That's what makes it habit before a big one.", null],
       ["Log training in the app", "Records, Training. Attendance and hours stay with each member.", "#/records/training"],
       ["Keep records current", "Roster, certifications and equipment, so officers have them on a call.", "#/records/roster"],
+      ["Check Reports once a month", "Calls, response times, attendance and certifications to renew. Print the council report at budget time.", "#/reports"],
       ["Choose a plan before the trial ends", "Plan. Monthly or yearly. Billing starts when the trial ends.", "#/plan", "owner-web"],
     ]],
   ],
@@ -59,6 +61,8 @@ const EN = {
     ]],
     ["Fill in your profile", null, [
       ["Certifications and emergency contact", "Me, then Certifications, medical, emergency contact. Officers can see these on a call.", "#/me"],
+      ["Set your availability", "Me, Availability. Going away? Officers will know not to expect you.", "#/me"],
+      ["See your record", "Me, My record. Your calls, training hours and certifications, with a one-page download.", "#/me"],
     ]],
   ],
   printable: "Print this",
@@ -87,6 +91,7 @@ const FR = {
       ["Demandez un PAR", "Voyez qui confirme et qui est signalé.", null],
       ["Essayez l'alarme « manquant »", "Mettez une personne à Manquant pour que tout le monde l'entende, puis annulez.", null],
       ["Fermez-la et regardez le rapport", "Chaque intervention garde une chronologie à télécharger.", null],
+      ["Remplissez le rapport de fin d'appel", "Sur l'appel fermé. Les temps viennent du tableau, ça prend quelques minutes.", null],
     ]],
     ["En service", "Votre prochain appel", [
       ["Lancez l'intervention", "Le premier officier sur l'application la lance, ou la répartition si elle est reliée.", null],
@@ -98,6 +103,7 @@ const FR = {
       ["Utilisez-la à chaque appel", "Même les petits. C'est ce qui en fait un réflexe avant un gros appel.", null],
       ["Notez les formations", "Registres, Formation. Présences et heures restent avec chaque membre.", "#/records/training"],
       ["Gardez les registres à jour", "Membres, certifications et équipement, pour que les officiers les aient sur un appel.", "#/records/roster"],
+      ["Consultez les Rapports chaque mois", "Appels, temps d'intervention, présences et certifications à renouveler. Imprimez le rapport au conseil au moment du budget.", "#/reports"],
       ["Choisissez un forfait avant la fin de l'essai", "Forfait. Mensuel ou annuel. La facturation commence à la fin de l'essai.", "#/plan", "owner-web"],
     ]],
   ],
@@ -117,14 +123,79 @@ const FR = {
     ]],
     ["Remplir votre profil", null, [
       ["Certifications et personne à joindre", "Moi, puis Certifications, médical, personne à joindre. Les officiers les voient sur un appel.", "#/me"],
+      ["Indiquez votre disponibilité", "Moi, Disponibilité. Vous partez? Les officiers sauront de ne pas vous attendre.", "#/me"],
+      ["Consultez votre dossier", "Moi, Mon dossier. Vos appels, vos heures de formation et vos certifications, avec un téléchargement d'une page.", "#/me"],
     ]],
   ],
   printable: "Imprimer",
   help: "Des questions? Écrivez à hello@mkegroup.ca",
 };
 
+
+const ES = {
+  title: "Primeros pasos",
+  leadOfficer: "La mayoría de los departamentos quedan listos en una noche de capacitación. Este es el orden que funciona.",
+  leadMember: "Cuatro cosas y está listo para el próximo aviso.",
+  officer: [
+    ["Configurar el departamento", "10 minutos, jefe u oficial", [
+      ["Agregue sus unidades", "Departamento, Unidades. Se vuelven opciones de un toque en cada llamada.", "#/dept"],
+      ["Nombre a sus oficiales", "Departamento, Miembros, toque un nombre, Hacer oficial. Los oficiales inician incidentes, piden el PAR y ven los datos médicos en una llamada.", "#/dept"],
+      ["Conecte el despacho (opcional)", "Departamento, Conexiones. Los avisos y correos de despacho pueden iniciar el incidente y alertar al equipo por usted.", "#/connections", "owner"],
+    ]],
+    ["Sumar al equipo", "15 minutos, en la estación o por mensaje", [
+      ["Comparta el código de invitación", "Departamento muestra su código. Envíelo al equipo o imprima el póster de la estación.", "#/dept"],
+      ["Todos instalan la app", "iPhone: descargue Fire Ground Board en la App Store. Android o computadora: abra fire.mkegroup.ca y agréguelo a la pantalla de inicio. Inicie sesión con un correo y luego ingrese el código.", "appstore"],
+      ["Active las alertas de llamada", "En cada teléfono. Así llegan los controles PAR y las alarmas de Perdido.", null],
+      ["Agregue miembros sin la app", "Registros, Plantilla, pegue su lista. Los oficiales igual pueden ponerlos en el tablero durante una llamada.", "#/records/roster"],
+    ]],
+    ["Practicar en la capacitación", "Una noche de capacitación", [
+      ["Inicie un incidente de práctica", "Llámelo algo como Capacitación: simulacro PAR.", "start"],
+      ["Todos tocan Voy en camino", "Luego cambian de estado: En espera, Dentro, Fuera, Rehab.", null],
+      ["Pida un PAR", "Vea quién confirma y a quién se marca.", null],
+      ["Pruebe la alarma de Perdido", "Ponga a una persona como Perdido para que todos la escuchen y luego anúlela.", null],
+      ["Ciérrelo y revise el informe", "Cada incidente guarda una cronología que puede descargar.", null],
+      ["Complete el informe de fin de llamada", "En la llamada cerrada. Los tiempos vienen del tablero, así que toma unos minutos.", null],
+    ]],
+    ["En servicio", "Su próxima llamada", [
+      ["Inicie el incidente", "El primer oficial en la app lo inicia, o el despacho si está conectado.", null],
+      ["El equipo toca Voy en camino", "Camino a la estación o al lugar. El mando ve quién viene.", null],
+      ["El mando mantiene el tablero abierto", "En un teléfono o una tableta. Agregue unidades y equipos de ayuda mutua al llegar.", null],
+      ["Ciérrelo después", "Cierre el incidente al volver a servicio. El informe queda guardado.", null],
+    ]],
+    ["Hacerlo hábito", "Primer mes", [
+      ["Úselo en cada llamada", "Incluso las pequeñas. Así se vuelve hábito antes de una grande.", null],
+      ["Registre la capacitación en la app", "Registros, Capacitación. La asistencia y las horas quedan con cada miembro.", "#/records/training"],
+      ["Mantenga los registros al día", "Plantilla, certificaciones y equipo, para que los oficiales los tengan en una llamada.", "#/records/roster"],
+      ["Revise los Informes una vez al mes", "Llamadas, tiempos de respuesta, asistencia y certificaciones por renovar. Imprima el informe para el consejo en época de presupuesto.", "#/reports"],
+      ["Elija un plan antes de que termine la prueba", "Plan. Mensual o anual. El cobro empieza cuando termina la prueba.", "#/plan", "owner-web"],
+    ]],
+  ],
+  member: [
+    ["Instalar la app y unirse", null, [
+      ["Descargue e inicie sesión", "iPhone: Fire Ground Board en la App Store. Android o computadora: fire.mkegroup.ca y luego agréguelo a la pantalla de inicio. Inicie sesión con su correo.", "appstore"],
+      ["Ingrese el código de su departamento", "Pídalo a su jefe o a un oficial. También está en el póster de la estación.", null],
+    ]],
+    ["Activar las alertas de llamada", null, [
+      ["Acepte las notificaciones", "Así le llegan los controles PAR y las alarmas de Perdido, incluso con la app cerrada.", null],
+    ]],
+    ["En una llamada", null, [
+      ["¿Le llegó el aviso? Toque Voy en camino", "En el incidente. Aparece en el tablero de inmediato.", null],
+      ["Mantenga su estado al día", "Toque su nombre: En espera, Dentro, Fuera, Rehab. El mando lo ve en vivo.", null],
+      ["Piden un PAR", "Su teléfono suena. Toque Estoy presente.", null],
+      ["Alarma de Perdido", "Todos los teléfonos de la llamada la reciben. Siga las indicaciones de su oficial.", null],
+    ]],
+    ["Complete su perfil", null, [
+      ["Certificaciones y contacto de emergencia", "Mi cuenta, luego Certificaciones, datos médicos, contacto de emergencia. Los oficiales los ven en una llamada.", "#/me"],
+      ["Indique su disponibilidad", "Mi cuenta, Disponibilidad. ¿Se va unos días? Los oficiales sabrán que no lo esperen.", "#/me"],
+      ["Vea su registro", "Mi cuenta, Mi registro. Sus llamadas, horas de capacitación y certificaciones, con una descarga de una página.", "#/me"],
+    ]],
+  ],
+  printable: "Imprimir",
+  help: "¿Preguntas? Escriba a hello@mkegroup.ca",
+};
+
 export function guideView(root) {
-  const L = getLang() === "fr" ? FR : EN;
+  const L = getLang() === "fr" ? FR : getLang() === "es" ? ES : EN;
   const officer = isOfficer();
   const sections = officer ? L.officer : L.member;
   const show = (who) => !who || (who === "owner" && isOwner()) || (who === "owner-web" && isOwner() && !IS_NATIVE);

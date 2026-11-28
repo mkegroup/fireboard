@@ -126,16 +126,18 @@ function runTour() {
   });
 }
 
-const WALK_CHAPTERS = [["Start a call", 2.8], ["The board", 30.4], ["PAR and Missing", 63.8], ["Trucks and mutual aid", 101], ["Map", 116.6], ["Log and chat", 126.7], ["Close and report", 142.5], ["Station chat", 157.9], ["Records", 165.9], ["Department", 190.4], ["Your settings", 209.2]];
+// Chapter start times (seconds) per language. Names are already in each language.
+const WALK_CHAPTERS = {"en": [["Start a call", 2.8], ["The board", 30.4], ["PAR and Missing", 63.8], ["Trucks and mutual aid", 101.0], ["Map", 116.6], ["Log and chat", 126.7], ["Close the call", 142.5], ["End-of-call report", 158.6], ["Station chat", 181.3], ["Records", 189.3], ["Reports", 213.8], ["Department", 236.3], ["Your page", 255.1]], "fr": [["Lancer un appel", 2.8], ["Le tableau", 33.6], ["PAR et Manquant", 67.3], ["Camions et entraide", 105.3], ["Carte", 122.2], ["Journal et clavardage", 133.2], ["Fermer l'appel", 149.7], ["Rapport de fin d'appel", 167.0], ["Clavardage de caserne", 190.3], ["Registres", 199.2], ["Rapports", 226.7], ["Service", 251.6], ["Votre page", 275.1]], "es": [["Iniciar una llamada", 2.8], ["El tablero", 31.9], ["PAR y Perdido", 67.7], ["Unidades y ayuda mutua", 108.0], ["Mapa", 126.5], ["Registro y chat", 136.9], ["Cerrar la llamada", 153.3], ["Informe de fin de llamada", 170.4], ["Chat de la estación", 194.1], ["Registros", 203.3], ["Informes", 231.5], ["Departamento", 257.1], ["Su página", 279.9]]};
 
 function watchVideo() {
-  // The iPhone app streams it from the site so the 70 MB file isn't bundled into the app.
+  // The iPhone app streams it from the site so the 60 MB file isn't bundled into the app.
   const base = IS_NATIVE ? "https://fire.mkegroup.ca/" : "";
+  const lang = WALK_CHAPTERS[getLang()] ? getLang() : "en";
   openSheet({
     title: t("Full walkthrough"),
-    body: `<video class="walkthrough" src="${base}assets/demo/fgb-full-walkthrough.mp4" poster="${base}assets/demo/fgb-full-walkthrough.jpg" controls autoplay playsinline preload="metadata"></video>
+    body: `<video class="walkthrough" src="${base}assets/demo/fgb-walkthrough-${lang}.mp4" poster="${base}assets/demo/fgb-walkthrough-${lang}.jpg" controls autoplay playsinline preload="metadata"></video>
       <div class="label" style="margin-top:14px">${esc(t("Jump to a chapter"))}</div>
-      <div class="choice-grid walk-chapters">${WALK_CHAPTERS.map(([n, s], i) => `<button type="button" class="btn sm" data-seek="${s}">${i + 1}. ${esc(t(n))}</button>`).join("")}</div>
+      <div class="choice-grid walk-chapters">${WALK_CHAPTERS[lang].map(([n, s], i) => `<button type="button" class="btn sm" data-seek="${s}" data-notr>${i + 1}. ${esc(n)}</button>`).join("")}</div>
       ${S.api?.isDemo || S.user ? "" : `<button class="btn hivis block" style="margin-top:14px" data-try>Try it yourself</button>`}`,
     onOpen: (el, close) => {
       const v = el.querySelector("video");

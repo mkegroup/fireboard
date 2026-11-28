@@ -442,8 +442,8 @@ export function createApi() {
         return out;
       };
       const [incidents, personnel, events] = await Promise.all([
-        all(() => sb.from("incidents").select("id, name, call_type, address, status, source, started_at, closed_at, report").eq("dept_id", deptId).gte("started_at", fromIso).order("started_at")),
-        all(() => sb.from("incident_personnel").select("incident_id, member_id, name, rank, status, mutual_aid_id, created_at").eq("dept_id", deptId).gte("created_at", fromIso).order("created_at")),
+        all(() => sb.from("incidents").select("id, name, call_type, address, status, source, started_at, started_by, closed_at, report").eq("dept_id", deptId).gte("started_at", fromIso).order("started_at")),
+        all(() => sb.from("incident_personnel").select("incident_id, member_id, user_id, name, rank, status, mutual_aid_id, created_at").eq("dept_id", deptId).gte("created_at", fromIso).order("created_at")),
         all(() => sb.from("incident_events").select("incident_id, at, kind, message").eq("dept_id", deptId).in("kind", ["status", "unit", "par", "missing", "personnel"]).gte("at", fromIso).order("at")),
       ]);
       return { incidents, personnel, events };

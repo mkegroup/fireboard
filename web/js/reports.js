@@ -45,6 +45,16 @@ export function periodRange(key) {
   return { from, to: now, prevFrom: new Date(from.getTime() - len), key };
 }
 
+/** Times crew went on the board, without the person who started the call (older rows without a starter fall back to skipping the first minute). */
+function responders(crew, inc, start) {
+  const known = inc.started_by && crew.some((p) => p.user_id === inc.started_by);
+  return crew
+    .filter((p) => !p.mutual_aid_id && !(known && p.user_id === inc.started_by))
+    .map((p) => ms(p.created_at))
+    .filter((x) => (known || !inc.started_by ? x >= start : x - start > 60000))
+    .sort((a, b) => a - b);
+}
+
 /** One row per call: who came, how fast, how long. */
 export function callRows(raw) {
   const byInc = new Map(raw.incidents.map((i) => [i.id, { inc: i, crew: [], events: [] }]));
@@ -52,8 +62,8 @@ export function callRows(raw) {
   for (const e of raw.events) byInc.get(e.incident_id)?.events.push(e);
   return [...byInc.values()].map(({ inc, crew, events }) => {
     const start = ms(inc.started_at);
-    // The officer who starts the call goes on the board with it, so the first crew member is the first one after that.
-    const joins = crew.map((p) => ms(p.created_at)).filter((x) => x - start > 60000).sort((a, b) => a - b);
+    // The officer who starts the call goes on the board with it, so leave them out of response times.
+    const joins = responders(crew, inc, start);
     const firstResp = joins.length ? (joins[0] - start) / MIN : null;
     const scene = events.filter((e) => (e.kind === "status" && ARRIVE.test(e.message)) || (e.kind === "unit" && / to On Scene$/.test(e.message)))
       .map((e) => ms(e.at)).filter((x) => x >= start).sort((a, b) => a - b);
@@ -462,7 +472,6 @@ const ALARM = ["", "Present and operated", "Present, did not operate", "No smoke
 const SPRINKLER = ["", "None", "Present and operated", "Present, did not operate", "Unknown"];
 const ACTIONS = ["Extinguishment", "Search", "Rescue", "Ventilation", "Overhaul", "Salvage", "Water supply", "Medical aid", "Traffic control", "Hazard control", "Investigation", "Standby"];
 const CALL_WORDS = { Structure: "a structure fire", "Vehicle fire": "a vehicle fire", "Grass / brush": "a grass or brush fire", MVC: "a motor vehicle collision", "Medical assist": "a medical assist", Alarm: "an alarm activation", Hazmat: "a hazmat call", Rescue: "a rescue", Other: "a call" };
-const callWords = (inc) => CALL_WORDS[inc.call_type] || `a call (${inc.name})`;
 const isFire = (rt) => /^(Fire|Burning|Pre-fire|Overpressure)/.test(rt || "");
 
 export function reportView(root, incidentId) {
@@ -476,7 +485,7 @@ export function reportView(root, incidentId) {
     const inc = st.incident;
     const start = ms(inc.started_at);
     const ev = [...st.events].sort((a, b) => ms(a.at) - ms(b.at));
-    const joins = st.personnel.map((p) => ms(p.created_at)).filter((x) => x - start > 60000).sort((a, b) => a - b);
+    const joins = responders(st.personnel, inc, start);
     const scene = ev.filter((e) => (e.kind === "status" && ARRIVE.test(e.message)) || (e.kind === "unit" && / to On Scene$/.test(e.message))).map((e) => ms(e.at)).filter((x) => x >= start);
     const pars = ev.filter((e) => e.kind === "par" && /^PAR check called/.test(e.message)).map((e) => ms(e.at));
     return {
@@ -492,15 +501,20 @@ export function reportView(root, incidentId) {
     const inc = st.incident, tm = times();
     const ours = st.personnel.filter((p) => !p.mutual_aid_id);
     const apps = st.apparatus.map((a) => a.name);
+    const addr = inc.address;
+    const what = t(CALL_WORDS[inc.call_type] || "a call");
+    const n = ours.length;
     const lines = [
-      `Call received ${dateTime(inc.started_at)} for ${callWords(inc)}${inc.address ? ` at ${inc.address}` : ""}.`,
-      tm.firstScene ? `First crew was on scene at ${at(tm.firstScene)}, ${fmtMin((tm.firstScene - tm.start) / MIN)} after the page.` : "",
-      ours.length ? `${ours.length} ${ours.length === 1 ? "member" : "members"} of ${S.dept.name} responded${apps.length ? ` with ${apps.join(", ")}` : ""}.` : "",
-      st.mutualAid.length ? `Mutual aid: ${st.mutualAid.map((m) => m.name).join(", ")}.` : "",
-      tm.pars.length ? `${tm.pars.length} PAR ${tm.pars.length === 1 ? "check was" : "checks were"} called and all crew were accounted for.` : "",
-      (rep.actions || []).length ? `Actions taken: ${rep.actions.join(", ").toLowerCase()}.` : "",
-      tm.under ? `Under control ${fmtMin((tm.under - tm.start) / MIN)} after the page.` : "",
-      tm.clear ? `Back in service at ${at(tm.clear)}, ${fmtMin((tm.clear - tm.start) / MIN)} after the page.` : "",
+      addr ? t("Call received {d} for {what} at {a}.", { d: dateTime(inc.started_at), what, a: addr }) : t("Call received {d} for {what}.", { d: dateTime(inc.started_at), what }),
+      tm.firstScene ? t("First crew was on scene at {t}, {x} after the page.", { t: at(tm.firstScene), x: fmtMin((tm.firstScene - tm.start) / MIN) }) : "",
+      n ? (apps.length
+        ? t(n === 1 ? "1 member of {dept} responded with {apps}." : "{n} members of {dept} responded with {apps}.", { n, dept: S.dept.name, apps: apps.join(", ") })
+        : t(n === 1 ? "1 member of {dept} responded." : "{n} members of {dept} responded.", { n, dept: S.dept.name })) : "",
+      st.mutualAid.length ? t("Mutual aid: {list}.", { list: st.mutualAid.map((m) => m.name).join(", ") }) : "",
+      tm.pars.length ? t(tm.pars.length === 1 ? "1 PAR check was called and all crew were accounted for." : "{n} PAR checks were called and all crew were accounted for.", { n: tm.pars.length }) : "",
+      (rep.actions || []).length ? t("Actions taken: {list}.", { list: rep.actions.map((x) => t(x)).join(", ").toLowerCase() }) : "",
+      tm.under ? t("Under control {x} after the page.", { x: fmtMin((tm.under - tm.start) / MIN) }) : "",
+      tm.clear ? t("Back in service at {t}, {x} after the page.", { t: at(tm.clear), x: fmtMin((tm.clear - tm.start) / MIN) }) : "",
     ];
     return lines.filter(Boolean).join(" ");
   };
