@@ -18,6 +18,11 @@ const DICTS = { fr: FR, es: ES };
 const LOCALES = { en: "en-CA", fr: "fr-CA", es: "es" };
 
 function detect() {
+  // A link can pick the language (?lang=fr), for example from a French email. It sticks for next time.
+  try {
+    const q = new URLSearchParams(location.search).get("lang");
+    if (q && LOCALES[q]) { localStorage.setItem("fgb_lang", q); return q; }
+  } catch { /* no location or storage */ }
   try {
     const saved = localStorage.getItem("fgb_lang");
     if (saved && LOCALES[saved]) return saved;
