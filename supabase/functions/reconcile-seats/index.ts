@@ -2,6 +2,7 @@
 // joins or leaves, but this makes sure Stripe always matches the real roster.
 // Called by the scheduled GitHub Action with the RECONCILE_SECRET header.
 import { makeStripe } from "../_shared/stripe.ts";
+import type Stripe from "npm:stripe@17";
 import { adminClient, env, json } from "../_shared/util.ts";
 import { PLANS, priceFor, syncSeats } from "../_shared/seats.ts";
 import { logError, logEvent, sweepAdminEvents } from "../_shared/admin.ts";
@@ -62,7 +63,14 @@ Deno.serve(async (req) => {
   let webhook = "none found";
   try {
     const hooks = (await stripe.webhookEndpoints.list({ limit: 20 })).data.filter((h) => h.url.includes("/functions/v1/stripe-webhook"));
-    const ok = hooks.find((h) => h.status === "enabled" && (h.enabled_events.includes("*") || need.every((x) => h.enabled_events.includes(x))));
+    let ok = hooks.find((h) => h.status === "enabled" && (h.enabled_events.includes("*") || need.every((x) => h.enabled_events.includes(x))));
+    // The main endpoint is missing some events: add them (never removes any).
+    const main = !ok && hooks.filter((h) => h.status === "enabled").sort((a, b) => b.enabled_events.length - a.enabled_events.length)[0];
+    if (main) {
+      const events = [...new Set([...main.enabled_events, ...need])] as Stripe.WebhookEndpointUpdateParams.EnabledEvent[];
+      ok = await stripe.webhookEndpoints.update(main.id, { enabled_events: events });
+      await logEvent(admin, { kind: "billing_fixed", notify: false, title: "Stripe webhook now sends invoice events", detail: events.join(", ") });
+    }
     webhook = ok ? `ok (${ok.livemode ? "live" : "test"})` : hooks.length ? `found but missing events or disabled: ${hooks.map((h) => h.status + " " + h.enabled_events.join(",")).join(" | ")}` : "none found";
     if (!ok) problems.push(`webhook: ${webhook}`);
   } catch (e) { problems.push(`webhook check: ${(e as Error).message}`); }
