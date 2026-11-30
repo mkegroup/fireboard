@@ -3,7 +3,7 @@
 // Called by the scheduled GitHub Action with the RECONCILE_SECRET header.
 import { makeStripe } from "../_shared/stripe.ts";
 import { adminClient, env, json } from "../_shared/util.ts";
-import { syncSeats } from "../_shared/seats.ts";
+import { PLANS, priceFor, syncSeats } from "../_shared/seats.ts";
 import { logError, logEvent, sweepAdminEvents } from "../_shared/admin.ts";
 import { sweepOwnerEmails } from "../_shared/owner-mail.ts";
 
@@ -45,7 +45,30 @@ Deno.serve(async (req) => {
       detail: `${d.seat_count} ${d.seat_count === 1 ? "person uses" : "people use"} the app. ${ending ? "A quick call could close it." : "Worth a follow-up."}`,
     });
   }
+  // Billing self-check: all six plan prices exist in Stripe (made now if missing, so the first real checkout never waits),
+  // and a live webhook is listening for the events the app needs.
+  const prices: Record<string, string> = {};
+  const problems: string[] = [];
+  for (const p of PLANS) for (const iv of ["month", "year"] as const) {
+    try {
+      const id = await priceFor(stripe, p.key, iv);
+      const pr = await stripe.prices.retrieve(id);
+      const want = iv === "year" ? p.year : p.month;
+      prices[`${p.key}_${iv}`] = `${id} ${pr.currency} ${pr.unit_amount} ${pr.active ? "active" : "INACTIVE"}`;
+      if (pr.unit_amount !== want || pr.currency !== "cad" || !pr.active) problems.push(`${p.key} ${iv}: expected ${want} cad active`);
+    } catch (e) { problems.push(`${p.key} ${iv}: ${(e as Error).message}`); }
+  }
+  const need = ["checkout.session.completed", "invoice.paid", "invoice.payment_failed", "customer.subscription.updated", "customer.subscription.deleted"];
+  let webhook = "none found";
+  try {
+    const hooks = (await stripe.webhookEndpoints.list({ limit: 20 })).data.filter((h) => h.url.includes("/functions/v1/stripe-webhook"));
+    const ok = hooks.find((h) => h.status === "enabled" && (h.enabled_events.includes("*") || need.every((x) => h.enabled_events.includes(x))));
+    webhook = ok ? `ok (${ok.livemode ? "live" : "test"})` : hooks.length ? `found but missing events or disabled: ${hooks.map((h) => h.status + " " + h.enabled_events.join(",")).join(" | ")}` : "none found";
+    if (!ok) problems.push(`webhook: ${webhook}`);
+  } catch (e) { problems.push(`webhook check: ${(e as Error).message}`); }
+  const mode = env("STRIPE_SECRET_KEY", "").startsWith("sk_live") || env("STRIPE_SECRET_KEY", "").startsWith("rk_live") ? "live" : "test";
+  if (problems.length) await logError(admin, "billing self-check", new Error(problems.join("; ")));
   await sweepAdminEvents(admin);
   const mail = await sweepOwnerEmails(admin).catch(async (e) => { await logError(admin, "owner emails", e); return { sent: 0 }; });
-  return json({ checked, failed, emails: mail.sent }, failed ? 207 : 200);
+  return json({ checked, failed, emails: mail.sent, billing: { mode, webhook, prices, problems } }, failed || problems.length ? 207 : 200);
 });

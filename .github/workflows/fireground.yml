@@ -203,7 +203,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   reconcile-seats:
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Match Stripe seats to rosters
@@ -212,4 +212,6 @@ jobs:
           SECRET: ${{ secrets.RECONCILE_SECRET }}
         run: |
           if [ -z "$URL" ] || [ -z "$SECRET" ]; then echo "::notice::Not set up yet."; exit 0; fi
-          curl -fsS -X POST "$URL/functions/v1/reconcile-seats" -H "x-reconcile-secret: $SECRET"
+          curl -sS -X POST "$URL/functions/v1/reconcile-seats" -H "x-reconcile-secret: $SECRET" | tee out.json
+          echo
+          grep -q '"problems":\[\]' out.json || { echo "::warning::Billing self-check found problems (see above)."; }
