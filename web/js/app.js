@@ -275,7 +275,15 @@ function route() {
   else if (h.startsWith("#/guide")) cleanup = guideView(root);
   else if (h.startsWith("#/setup")) cleanup = setupView(root, "chief");
   else if (h.startsWith("#/welcome")) cleanup = setupView(root, "crew");
+  else if (setupPending()) { location.replace("#/setup"); return; }
   else cleanup = homeView();
+}
+// A new department's owner lands back in guided setup each time they open the app, until the setup is
+// finished or their crew starts joining. "I'll finish later" holds it off until the app is opened again.
+function setupPending() {
+  if (S.api.isDemo || !isOwner() || setupDone()) return false;
+  if ((S.dept.seat_count || 0) > 1) return false;
+  try { return sessionStorage.getItem(`fgb_setup_later_${S.dept.id}`) !== "1"; } catch { return false; }
 }
 S.rerender = route;
 window.addEventListener("hashchange", route);

@@ -46,7 +46,7 @@ export function setupView(root, mode) {
     if (!alive) return;
     clearInterval(poll);
     const s = steps[i];
-    if (!crew) remember(s);
+    if (!crew) { remember(s); track(`setup_${s}`, `setup step ${i + 1} of ${steps.length}: ${s}`); }
     const body = await (BODIES[s] || (() => ""))();
     if (!alive) return;
     const last = i === steps.length - 1;
@@ -57,6 +57,7 @@ export function setupView(root, mode) {
         <div style="display:flex;align-items:center;gap:10px"><div style="width:150px">${logo()}</div><div class="grow"></div>
           <span class="muted small">${t("Step {a} of {b}", { a: i + 1, b: steps.length })}</span></div>
         ${bar()}
+        ${crew ? "" : `<div class="banner" style="margin-bottom:14px">${icon("flame")}<div class="grow"><b>Paged out right now?</b></div><button class="btn sm" data-act="later">Go to the board</button></div>`}
         <div data-step="${s}">${body}</div>
         <div style="display:flex;gap:8px;margin-top:22px;align-items:center">
           ${i > 0 ? `<button class="btn quiet" data-act="back">${icon("back", "sm")} Back</button>` : ""}
@@ -64,7 +65,7 @@ export function setupView(root, mode) {
           ${crew || last ? "" : `<button class="btn quiet" data-act="skip">Skip for now</button>`}
           <button class="btn primary" data-act="next">${last ? (crew ? "Go to the board" : "Finish") : "Next"} ${last ? "" : icon("chev", "sm")}</button>
         </div>
-        ${crew ? "" : `<div style="text-align:center;margin-top:18px"><button class="btn quiet sm" data-act="later">Finish setup later</button></div>`}
+        ${crew ? "" : `<div style="text-align:center;margin-top:18px"><button class="btn quiet sm" data-act="later">I'll finish later</button><p class="muted small" style="margin-top:4px">${t("We'll pick up here next time you open Fire Ground Board.")}</p></div>`}
       </div>
     </div>`;
     window.scrollTo(0, 0);
@@ -210,7 +211,11 @@ export function setupView(root, mode) {
   const off = bindActions(root, {
     back: () => { i = Math.max(0, i - 1); paint(); },
     skip: () => { i = Math.min(steps.length - 1, i + 1); if (!crew) remember(steps[i]); paint(); },
-    later: () => go("#/"),
+    later: () => {
+      try { sessionStorage.setItem(`fgb_setup_later_${S.dept.id}`, "1"); } catch { /* private mode */ }
+      track("setup_later", `left setup at ${steps[i]}`);
+      go("#/");
+    },
     next: async (b) => {
       b.disabled = true;
       try {
