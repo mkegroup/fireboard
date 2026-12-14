@@ -216,6 +216,7 @@ button.row:active, a.row:active { background: var(--raise); }
   display: flex; align-items: center; justify-content: center; gap: 12px; padding: calc(8px + var(--safe-t)) 12px 8px;
 }
 .demo-strip button { text-decoration: underline; font: inherit; }
+.demo-strip .demo-start { text-decoration: none; background: #111; color: #fff; padding: 2px 9px; border-radius: 4px; font-weight: 700; }
 .offline-strip { background: #3a2a10; color: var(--st-staged); text-align: center; font-size: 13px; padding: 6px; }
 
 /* ---------- auth ----------

@@ -1,7 +1,7 @@
 import { CONFIG, HAS_BACKEND, IS_NATIVE } from "./config.js";
 import { createApi } from "./api.js";
 import { createDemoApi } from "./demo.js";
-import { initTrack, track } from "./track.js";
+import { initTrack, track, firstTouch } from "./track.js";
 import { guideView } from "./guide.js";
 import { setupView, setupDone } from "./setup.js";
 import { startTour } from "./tour.js";
@@ -60,7 +60,8 @@ async function boot() {
   if (joinMatch) pendingJoinCode = joinMatch[1].toUpperCase();
   if (params.get("join")) pendingJoinCode = params.get("join").toUpperCase();
   // Referral links (?ref=CODE) are kept until a department is made with them.
-  if (/^[A-Za-z0-9]{6,10}$/.test(params.get("ref") || "")) { try { localStorage.setItem("fgb_ref", params.get("ref").toUpperCase()); } catch { /* private mode */ } track("ref", params.get("ref")); }
+  // Kept under its own key: fgb_ref belongs to email tracking (track.js).
+  if (/^[A-Za-z0-9]{6,10}$/.test(params.get("ref") || "")) { try { localStorage.setItem("fgb_referral", params.get("ref").toUpperCase()); } catch { /* private mode */ } track("ref", params.get("ref")); }
   // Keep the invite code through the confirm-your-email step, which reloads the app.
   try {
     if (pendingJoinCode) localStorage.setItem("fgb_join", pendingJoinCode);
@@ -122,7 +123,7 @@ function runTour() {
   if (!/^#\/?$/.test(location.hash || "#/")) go("#/");
   startTour({
     onEvent: (e) => track(e, e === "tour_trial" ? "tapped Start my free trial in the tour" : e === "tour_done" ? "finished the demo tour" : e === "tour_skipped" ? "skipped the demo tour" : "demo tour step"),
-    onFinish: (how) => { if (how === "trial") exitDemo(); },
+    onFinish: (how) => { if (how === "trial") exitDemo(true); },
   });
 }
 
@@ -147,8 +148,10 @@ function watchVideo() {
   });
 }
 
-function exitDemo() {
+// start: they want to sign up, so the email box is ready when the sign-in page loads.
+function exitDemo(start = false) {
   sessionStorage.removeItem("fgb_demo");
+  if (start) { try { sessionStorage.setItem("fgb_start", "1"); } catch { /* private mode */ } }
   location.href = location.pathname;
 }
 
@@ -190,6 +193,29 @@ async function afterSignIn() {
   setDept(pick);
   if (/^#\/join\//.test(location.hash) || !location.hash) location.replace("#/");
   route();
+  checkActivated().catch(() => {});
+}
+
+// Save where the new department's owner first came from (ad, search, post) so Admin can show what works.
+async function saveSource() {
+  const src = firstTouch();
+  if (!src || !S.dept || S.api.isDemo) return;
+  const profile = { ...(S.dept.settings?.profile || {}), source: src };
+  await S.api.updateDepartment(S.dept.id, { settings: { ...(S.dept.settings || {}), profile } }).catch(() => {});
+  S.dept.settings = { ...(S.dept.settings || {}), profile };
+}
+
+// A department counts as active once 3 or more people use the app and a call has been on the board.
+// Marked once, and sent to the ad pixel on the website so ads can aim for real users, not sign-ups.
+async function checkActivated() {
+  const d = S.dept;
+  if (!d || S.api.isDemo || !isOfficer() || d.settings?.activated_at || (d.seat_count || 0) < 3) return;
+  const calls = await S.api.listIncidents(d.id, { limit: 1 }).catch(() => []);
+  if (!calls.length) return;
+  const settings = { ...(d.settings || {}), activated_at: new Date().toISOString() };
+  await S.api.updateDepartment(d.id, { settings });
+  d.settings = settings;
+  track("activated", d.name);
 }
 
 function clearJoinCode() {
@@ -351,7 +377,7 @@ export function appStoreCard(dismissed) {
 
 export function demoStrip() {
   if (!S.api?.isDemo) return "";
-  return `<div class="demo-strip">Demo department. Nothing here is saved. <button data-act="tour">Guided tour</button> <button data-act="exit-demo">Exit demo</button></div>`;
+  return `<div class="demo-strip">Demo. Nothing here is saved. <button data-act="tour">Guided tour</button> <button data-act="start-free" class="demo-start">Start free</button> <button data-act="exit-demo">Exit demo</button></div>`;
 }
 
 /** Does the plan need the owner's attention? Shows a dot on the Plan tab. */
@@ -387,7 +413,7 @@ export function bottomNav(active) {
     <a href="#/" class="sidenav-logo" aria-label="Fire Ground Board home">${logo()}</a>
     ${d ? `<${many ? 'button data-global="switch"' : "div"} class="sidenav-dept"><span class="grow"><b>${esc(d.name)}</b><small>${esc(S.me?.rank || "")}${S.me?.role && S.me.role !== "member" ? `, ${S.me.role === "owner" ? "owner" : "officer"}` : ""}</small></span>${many ? icon("chev", "sm") : ""}</${many ? "button" : "div"}>` : ""}
     <nav class="sidenav-links">${side.map(item).join("")}</nav>
-    <div class="sidenav-foot">${S.api?.isDemo ? '<button class="btn sm block" data-act="exit-demo">Exit demo</button>' : `<span class="faint small">Signed in as ${esc(S.user?.email || "")}</span>`}</div>
+    <div class="sidenav-foot">${S.api?.isDemo ? '<button class="btn sm primary block" data-act="start-free">Start my free trial</button><button class="btn sm quiet block" style="margin-top:6px" data-act="exit-demo">Exit demo</button>' : `<span class="faint small">Signed in as ${esc(S.user?.email || "")}</span>`}</div>
   </aside>`;
 }
 
@@ -418,7 +444,7 @@ function bindActions(el, handlers) {
   const onClick = (e) => {
     const t = e.target.closest("[data-act]");
     if (!t || !el.contains(t)) return;
-    const fn = handlers[t.dataset.act] || (t.dataset.act === "exit-demo" ? exitDemo : t.dataset.act === "tour" ? () => { S.api.reset?.(); go("#/"); setTimeout(runTour, 300); } : null);
+    const fn = handlers[t.dataset.act] || (t.dataset.act === "exit-demo" ? () => exitDemo() : t.dataset.act === "start-free" ? () => { track("demo_start", "tapped Start free in the demo"); exitDemo(true); } : t.dataset.act === "tour" ? () => { S.api.reset?.(); go("#/"); setTimeout(runTour, 300); } : null);
     if (fn) { e.preventDefault(); fn(t, e); }
   };
   el.addEventListener("click", onClick);
@@ -438,6 +464,9 @@ function renderAuth(mode = "email") {
   const P = CONFIG.PRICING;
   const code = mode === "code";
   const pw = mode === "password";
+  // Came from Start free in the demo: go straight to the email box.
+  let starting = false;
+  if (!code && !pw) { try { starting = sessionStorage.getItem("fgb_start") === "1"; sessionStorage.removeItem("fgb_start"); } catch { /* private mode */ } }
   const priceLine = IS_NATIVE ? "" : `<p class="auth-price-line">${t("One flat price for your whole department, from {y} a year, in {c}. Everyone is included. Free for {d} days, no card needed.", {
     y: `<b>${money(P.plans[0].year)}</b>`, c: esc(P.currency), d: P.trialDays })}</p>`;
   const intro = !code && !pendingJoinCode;
@@ -464,7 +493,7 @@ function renderAuth(mode = "email") {
       </div>
     </div>
     <div class="auth-body"><div class="auth-body-in">
-      ${code ? "" : `<div class="h2 auth-form-title">${pw ? "Sign in with a password" : pendingJoinCode ? "Join your department" : "Sign in or start free"}</div>`}
+      ${code ? "" : `<div class="h2 auth-form-title">${pw ? "Sign in with a password" : pendingJoinCode ? "Join your department" : starting ? "Start your free trial" : "Sign in or start free"}</div>`}
       ${!HAS_BACKEND ? `<div class="banner warn" style="margin-bottom:18px">${icon("alert")}<div class="grow">This copy of the app isn't connected to a server yet. Try the demo to look around.</div></div>` : ""}
       <form id="auth-form" novalidate>
         ${code
@@ -504,6 +533,7 @@ function renderAuth(mode = "email") {
   const err = root.querySelector("#auth-err");
   const showErr = (m) => { err.textContent = m; err.hidden = false; };
   const form = root.querySelector("#auth-form");
+  if (starting) { form.scrollIntoView({ block: "center" }); form.querySelector('[name="email"]')?.focus(); }
   const resend = root.querySelector("#resend");
   let timer = null;
   const tickResend = () => {
@@ -590,6 +620,8 @@ async function renderOnboarding(code = "") {
   const waiting = S.api.isDemo ? [] : await S.api.myJoinRequests().catch(() => []);
   const waitingCards = waiting.map((w) => `<div class="banner warn section">${icon("user")}<div class="grow"><b>${esc(t("Waiting for {dept} to approve you", { dept: w.dept_name }))}</b><br><span class="muted">An officer needs to approve new people. You'll get in as soon as they do. Ask your chief if it's taking a while.</span>
       <div class="btn-row" style="margin-top:10px"><button class="btn sm primary" data-act="check-again">Check again</button><button class="btn sm quiet" data-act="cancel-request" data-id="${w.dept_id}">Cancel request</button></div></div></div>`).join("");
+  // On the website, someone without an invite is almost always a chief who came to start a trial.
+  const chiefFirst = !IS_NATIVE && !code;
   const optional = (rankDefault) => `<details class="more"><summary class="muted small">Rank and crew (optional)</summary>
       <div class="grid2" style="margin-top:10px">${field("Rank", select("rank", RANKS, rankDefault))}${field("Crew", select("crew", ["", ...CREWS], ""))}</div></details>`;
   root.innerHTML = `
@@ -609,6 +641,27 @@ async function renderOnboarding(code = "") {
         <button class="btn primary block" style="margin-top:16px">Join ${esc(deptName)}</button>
       </form>
       <div style="text-align:center;margin-top:14px"><button class="btn quiet sm" data-act="no-invite">That's not my department</button></div>` : `
+      ${chiefFirst ? `
+      <div class="h2" style="font-size:32px;margin-top:10px">Set up your department</div>
+      <p class="muted" style="margin-top:6px">${t("A few minutes. Free for {d} days, no card needed.", { d: P.trialDays })}</p>
+      <form class="panel section" id="create-form" novalidate>
+        ${field("Department name", input("dept", "", 'placeholder="e.g. Pine Ridge Fire" autocapitalize="words"'))}
+        ${field("Your name", input("name", "", 'autocomplete="name" autocapitalize="words"'))}
+        <details class="more"><summary class="muted small">Your rank (optional)</summary><div style="margin-top:10px">${field("Rank", select("rank", RANKS, "Chief"))}</div></details>
+        <div class="error-text" data-err hidden></div>
+        <button class="btn primary block" style="margin-top:16px">${IS_NATIVE ? "Create department" : "Start free trial"}</button>
+      </form>
+      <details class="more panel section" style="margin-bottom:24px"><summary><b>Joining your department?</b> <span class="muted">Enter the invite code from your chief</span></summary>
+      <form id="join-form" novalidate style="margin-top:12px">
+        ${field("Invite code", input("code", "", 'autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="6" placeholder="6 letters and numbers" class="input code-input"'))}
+        <p class="hint" data-preview></p>
+        ${field("Your name", input("name", "", 'autocomplete="name" autocapitalize="words" placeholder="First and last name"'))}
+        ${optional("Firefighter")}
+        <div class="error-text" data-err hidden></div>
+        <button class="btn primary block" style="margin-top:16px">Join department</button>
+      </form>
+
+      </details>` : `
       <div class="h2" style="font-size:32px;margin-top:10px">${code ? "That invite has expired" : "Get on your department's board"}</div>
       <p class="muted" style="margin-top:6px">${code ? "The code may have been changed. Ask your chief for the new one." : "Most people join with a code from their chief."}</p>
 
@@ -630,7 +683,7 @@ async function renderOnboarding(code = "") {
         <details class="more"><summary class="muted small">Your rank (optional)</summary><div style="margin-top:10px">${field("Rank", select("rank", RANKS, "Chief"))}</div></details>
         <div class="error-text" data-err hidden></div>
         <button class="btn block" style="margin-top:16px">${IS_NATIVE ? "Create department" : "Start free trial"}</button>
-      </form>`}
+      </form>`}`}
       <div style="text-align:center;margin:10px 0 40px"><button class="btn quiet" data-act="help">Help</button><button class="btn quiet" data-act="signout">Sign out</button></div>
     </div>
   </div>`;
@@ -700,11 +753,12 @@ async function renderOnboarding(code = "") {
     if (!f.name) throw new Error("Enter your name.");
     const deptId = await S.api.createDepartment(f.dept, f.name, f.rank || "Chief");
     track("dept", f.dept);
-    const ref = (() => { try { return localStorage.getItem("fgb_ref"); } catch { return null; } })();
-    if (ref) { await S.api.claimReferral(deptId, ref).catch(() => false); try { localStorage.removeItem("fgb_ref"); } catch { /* private mode */ } }
+    const ref = (() => { try { return localStorage.getItem("fgb_referral"); } catch { return null; } })();
+    if (ref) { await S.api.claimReferral(deptId, ref).catch(() => false); try { localStorage.removeItem("fgb_referral"); } catch { /* private mode */ } }
     localStorage.setItem("fgb_dept", deptId);
     location.hash = "#/";
     await afterSignIn();
+    await saveSource();
     go("#/setup");
   });
 }

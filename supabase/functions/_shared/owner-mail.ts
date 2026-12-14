@@ -68,6 +68,30 @@ export const emails = {
     button: { label: "Open Fire Ground Board", url: "https://fire.mkegroup.ca/" },
   }),
 
+  // Day 2, nobody from the crew has joined yet. The board does nothing for a department of one.
+  crewNudge: (d: Dept) => (first: string): Built => ({
+    subject: `Get your crew on ${d.name}'s board`,
+    heading: `${first}, your crew isn't on yet`,
+    paras: [
+      `${d.name} is set up, but nobody from the crew has joined yet. The board only works when they're on it.`,
+      `The easiest way is your next training night. Open Fire Ground Board, tap Invite crew and put the QR code up on a screen. Everyone scans it, signs in and they're on in about a minute.`,
+      `Or send this to your group chat. Join ${d.name} on Fire Ground Board with code ${d.invite_code} at https://fire.mkegroup.ca/#/join/${d.invite_code}`,
+    ],
+    button: { label: "Invite your crew", url: "https://fire.mkegroup.ca/#/setup" },
+  }),
+
+  // Day 6, crew are on but no call has been on the board yet.
+  firstCall: (d: Dept) => (first: string): Built => ({
+    subject: `Run your next call on the board`,
+    heading: `${first}, try it on one call`,
+    paras: [
+      `${d.seat_count ?? 0} people from ${d.name} are on the board now. Nice work.`,
+      "Next step is one real call or training night. Tap Start incident, have the crew tap Responding, then call a PAR and watch it fill in. Takes a couple of minutes.",
+      "If your pages come by email, you can also have every page start the call by itself. It's under Department, Connections.",
+    ],
+    button: { label: "Open Fire Ground Board", url: "https://fire.mkegroup.ca/" },
+  }),
+
   trialSoon: (d: Dept) => (first: string): Built => ({
     subject: `Your Fire Ground Board trial ends ${day(d.trial_ends_at)}`,
     heading: `${first}, your free trial ends in 3 days`,
@@ -153,6 +177,17 @@ export async function sweepOwnerEmails(admin: SupabaseClient): Promise<{ sent: n
   // Welcome: departments made in the last 3 days.
   const { data: fresh } = await admin.from("departments").select(cols).gte("created_at", new Date(now - 3 * D).toISOString());
   for (const d of (fresh ?? []) as Dept[]) if (await mailOwnersOnce(admin, d.id, "welcome", "", emails.welcome(d))) sent++;
+
+  // Getting started nudges, for departments 2 to 10 days old that aren't really using it yet.
+  const { data: young } = await admin.from("departments").select(cols)
+    .lte("created_at", new Date(now - 2 * D).toISOString())
+    .gte("created_at", new Date(now - 10 * D).toISOString());
+  for (const d of (young ?? []) as Dept[]) {
+    if ((d.seat_count ?? 0) <= 1) { if (await mailOwnersOnce(admin, d.id, "crew_nudge", "", emails.crewNudge(d))) sent++; continue; }
+    if (now - new Date(d.created_at).getTime() < 6 * D) continue;
+    const { count } = await admin.from("incidents").select("id", { count: "exact", head: true }).eq("dept_id", d.id);
+    if (!count && await mailOwnersOnce(admin, d.id, "first_call", "", emails.firstCall(d))) sent++;
+  }
 
   // Trial emails: only departments that never set up a plan.
   const { data: trials } = await admin.from("departments").select(cols)

@@ -110,7 +110,7 @@ export function setupView(root, mode) {
           <span class="tick" style="${paging === k ? "" : "visibility:hidden"}">${icon("check", "sm")}</span>
         </button>`).join("")}</div>`;
       const addr = email ? `<div class="copy-row" style="margin-top:10px"><div class="mono grow">${esc(email)}</div><button class="btn sm" data-act="copy-inbox">${icon("copy", "sm")} Copy</button></div>`
-        : `<p class="banner" style="margin-top:10px">${icon("alert")}<span class="grow">Your dispatch address is being set up. You'll find it later under Department, Connections.</span></p>`;
+        : `<p class="banner" style="margin-top:10px">${icon("alert")}<span class="grow">Email paging is switching on soon. We'll email you your department's address as soon as it's ready.</span></p>`;
       const live = !email ? "" : lastPage?.outcome === "created"
         ? `<div class="banner" style="margin-top:14px">${icon("check")}<div class="grow"><b>It works.</b> ${t("Last page came in {when}.", { when: ago(lastPage.at) })}<br><span class="muted small">Every page sent here now starts a call and buzzes your crew.</span></div></div>`
         : lastPage?.outcome === "confirmation"

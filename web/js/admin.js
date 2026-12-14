@@ -171,6 +171,15 @@ export function adminView(root) {
       ${rows.length === 100 ? '<button class="btn block" style="margin-top:12px" data-act="more">Load older</button>' : ""}`;
   }
 
+  // Where a department came from: the ad campaign, or the site that sent them.
+  const srcLabel = (src) => {
+    if (!src) return "";
+    if (src.utm_source || src.utm_campaign) return [src.utm_source, src.utm_campaign].filter(Boolean).join(" / ");
+    if (src.fbclid) return "Facebook ad";
+    if (src.gclid) return "Google ad";
+    return src.site || "";
+  };
+
   // ---------------- departments ----------------
   async function departments() {
     const list = await S.api.adminDepartments(deptQuery);
@@ -185,8 +194,8 @@ export function adminView(root) {
       <div class="list" style="margin-top:12px">${shown.map((d) => `
         <button class="row" data-act="dept" data-id="${d.id}">
           <div class="grow"><div class="title">${esc(d.name)}</div>
-            <div class="meta">${esc(d.owner_email || "no owner")}. ${num(d.seat_count)} with the app. ${d.last_seen ? `Seen ${esc(ago(d.last_seen))}` : "Not seen yet"}.</div></div>
-          <div class="adm-right">${pill(d.stage)}${d.mrr ? `<small>${cad(d.mrr)}/mo</small>` : d.stage === "trial" ? `<small>ends ${esc(dateLabel(d.trial_ends_at))}</small>` : ""}</div>
+            <div class="meta">${esc(d.owner_email || "no owner")}. ${num(d.seat_count)} with the app. ${d.last_seen ? `Seen ${esc(ago(d.last_seen))}` : "Not seen yet"}.${srcLabel(d.source) ? ` From ${esc(srcLabel(d.source))}.` : ""}</div></div>
+          <div class="adm-right">${d.activated_at || (d.seat_count >= 3 && d.last_incident) ? '<span class="pill par-pill">Active</span>' : ""}${pill(d.stage)}${d.mrr ? `<small>${cad(d.mrr)}/mo</small>` : d.stage === "trial" ? `<small>ends ${esc(dateLabel(d.trial_ends_at))}</small>` : ""}</div>
         </button>`).join("") || '<div class="empty"><p>No departments match.</p></div>'}</div>`;
     const q = body().querySelector("#dept-q");
     q.addEventListener("input", debounce(() => { deptQuery = q.value.trim(); departments().catch(fail); }, 300));
