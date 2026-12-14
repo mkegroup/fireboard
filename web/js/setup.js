@@ -2,8 +2,8 @@
 // is done right there: no hunting through menus. Any step can be skipped and finished later from the home screen.
 // Crew who join get a short version: how the board works and call alerts.
 import { CONFIG, IS_NATIVE } from "./config.js";
-import { S, RANKS, CREWS, APP_KINDS, isOfficer, go } from "./state.js";
-import { esc, copyText, friendlyError, parseRoster } from "./util.js";
+import { S, RANKS, CREWS, APP_KINDS, isOfficer, isOwner, go } from "./state.js";
+import { esc, copyText, friendlyError, parseRoster, ago } from "./util.js";
 import { icon, toast, field, input, select, textarea } from "./ui.js";
 import { askForPush, pushState } from "./native.js";
 import { refreshDept, bindActions, logo, demoStrip } from "./app.js";
@@ -16,7 +16,15 @@ const PROVINCES = [["", "Choose one"], ["ON", "Ontario"], ["QC", "Quebec"], ["NS
 const SIZES = [["", "Choose one"], ["under20", "Under 20"], ["20to40", "20 to 40"], ["40to60", "40 to 60"], ["60plus", "More than 60"]];
 const QUICK = ["Engine", "Pumper", "Tanker", "Rescue", "Brush", "Ladder", "Command"];
 
-const CHIEF = ["dept", "trucks", "people", "invite", "alerts", "try"];
+const CHIEF = ["dept", "dispatch", "trucks", "people", "invite", "alerts", "try"];
+
+// How a department gets paged decides how calls reach the board.
+const PAGING = [
+  ["email", "Email or text from dispatch", "Our county or dispatch centre sends pages by email or text"],
+  ["app", "Active911 or IamResponding", "We already get pages in one of those apps"],
+  ["pager", "Radio pagers only", "Tones on our pagers or radios, nothing by email"],
+  ["unsure", "Not sure", "We'll show you what to ask dispatch"],
+];
 const CREW = ["how", "alerts"];
 
 const key = () => `fgb_setup_${S.dept?.id}`;
@@ -34,7 +42,11 @@ async function saveSettings(patch) {
 
 export function setupView(root, mode) {
   const crew = mode === "crew" || !isOfficer();
-  const steps = crew ? CREW : CHIEF;
+  // Dispatch details belong to the owner, so other officers skip that step.
+  const steps = crew ? CREW : CHIEF.filter((s) => s !== "dispatch" || isOwner());
+  let conn = null; // the department's dispatch address and key, loaded on the dispatch step
+  let lastPage = null; // newest message in the dispatch inbox
+  let testing = false;
   let i = Math.max(0, steps.indexOf(stepOf()));
   if (crew) i = 0;
   let poll = null;
@@ -86,6 +98,60 @@ export function setupView(root, mode) {
         ${field("Best phone number for you", input("phone", p.phone || "", 'type="tel" inputmode="tel" autocomplete="tel" placeholder="Optional"'),
           "Only used if you want a hand getting set up. Never shared.")}
       </form>`;
+    },
+    dispatch: async () => {
+      const paging = S.dept.settings?.profile?.paging || "";
+      if (!conn) conn = await S.api.getIntegrations(S.dept.id).catch(() => null);
+      const email = inboxEmail();
+      if (paging && paging !== "pager") lastPage = (await S.api.listDispatchInbox(S.dept.id).catch(() => [])).find((m) => m.channel === "email") || null;
+      const choices = `<div class="list">${PAGING.map(([k, title, meta]) => `
+        <button class="row" data-act="paging" data-k="${k}" aria-pressed="${paging === k}">
+          <div class="grow"><div class="title">${esc(t(title))}</div><div class="meta">${esc(t(meta))}</div></div>
+          <span class="tick" style="${paging === k ? "" : "visibility:hidden"}">${icon("check", "sm")}</span>
+        </button>`).join("")}</div>`;
+      const addr = email ? `<div class="copy-row" style="margin-top:10px"><div class="mono grow">${esc(email)}</div><button class="btn sm" data-act="copy-inbox">${icon("copy", "sm")} Copy</button></div>`
+        : `<p class="banner" style="margin-top:10px">${icon("alert")}<span class="grow">Your dispatch address is being set up. You'll find it later under Department, Connections.</span></p>`;
+      const live = !email ? "" : lastPage?.outcome === "created"
+        ? `<div class="banner" style="margin-top:14px">${icon("check")}<div class="grow"><b>It works.</b> ${t("Last page came in {when}.", { when: ago(lastPage.at) })}<br><span class="muted small">Every page sent here now starts a call and buzzes your crew.</span></div></div>`
+        : lastPage?.outcome === "confirmation"
+          ? `<div class="banner warn" style="margin-top:14px">${icon("alert")}<div class="grow"><b>Confirm forwarding</b><br><span class="muted small">Your email service sent a confirmation. Tap to finish.</span></div>${lastPage.confirm_url ? `<a class="btn sm primary" href="${esc(lastPage.confirm_url)}" target="_blank" rel="noopener noreferrer">Confirm</a>` : ""}</div>`
+          : `<div class="banner" style="margin-top:14px">${icon("alert")}<div class="grow"><b>Waiting for your first page</b><br><span class="muted small">This updates by itself.</span></div></div>`;
+      const test = email ? `<button class="btn" style="margin-top:10px" data-act="test-page" ${testing ? "disabled" : ""}>${icon("flame", "sm")} Send a test page</button>
+        <p class="hint">Starts a call named Test page on your board, then closes it.</p>` : "";
+      let how = "";
+      if (paging === "email") how = `<div class="panel" style="margin-top:14px">
+        <div class="h3">Send your pages here</div>
+        <p class="muted small" style="margin-top:4px">Each page that lands at this address starts a call on the board, with the address and call type filled in.</p>
+        ${addr}
+        <details class="more" open><summary class="muted small">How to set it up</summary><ol class="steps small">
+          <li><b>Pages come to your email:</b> in Gmail or Outlook, make a rule that forwards emails from dispatch to this address.</li>
+          <li><b>Or ask dispatch</b> to add this address to your department's page list. That's the most reliable way.</li>
+        </ol></details>
+        ${email ? `<button class="btn sm" style="margin-top:8px" data-act="ask-dispatch">${icon("share", "sm")} Send dispatch a request</button>` : ""}
+        ${test}${live}</div>`;
+      else if (paging === "app") how = `<div class="panel" style="margin-top:14px">
+        <div class="h3">Keep your app, add the board</div>
+        <p class="muted small" style="margin-top:4px">In Active911 or IamResponding, add this address wherever they send copies of your pages. Or ask dispatch to add it to your page list. Each page starts a call here too.</p>
+        ${addr}
+        ${email ? `<button class="btn sm" style="margin-top:8px" data-act="ask-dispatch">${icon("share", "sm")} Send dispatch a request</button>` : ""}
+        ${test}${live}</div>`;
+      else if (paging === "unsure") how = `<div class="panel" style="margin-top:14px">
+        <div class="h3">Ask dispatch one question</div>
+        <p class="muted small" style="margin-top:4px">Ask your dispatch centre if they can email your pages. Most can. If they say yes, they add this address and calls start on the board by themselves.</p>
+        ${addr}
+        ${email ? `<button class="btn primary sm" style="margin-top:8px" data-act="ask-dispatch">${icon("share", "sm")} Send dispatch a request</button>` : ""}
+        ${live}</div>`;
+      else if (paging === "pager") how = `<div class="panel" style="margin-top:14px">
+        <div class="h3">One tap starts the call</div>
+        <p class="muted small" style="margin-top:4px">When the tones drop, any officer taps Start incident and every crew phone buzzes. Takes two seconds.</p>
+        <details class="more"><summary class="muted small">Want tones to start calls on their own?</summary>
+          <p class="small" style="margin-top:8px">A scanner or pager receiver plugged into a small computer, like a Raspberry Pi, can listen for your tones and email the page to your board. Tone-detect software does the listening. Get your dispatch centre's OK first.</p>
+          ${addr}
+          <button class="btn sm" style="margin-top:10px" data-act="pager-box" ${S.dept.settings?.profile?.pager_box ? "disabled" : ""}>${S.dept.settings?.profile?.pager_box ? `${icon("check", "sm")} Thanks, we'll be in touch` : "I'd want a plug-in pager box"}</button>
+        </details></div>`;
+      return `<div class="h2" style="font-size:28px">How do you get paged?</div>
+      <p class="muted" style="margin:6px 0 16px">Connect your pages and every call starts on the board by itself. Nobody has to remember to open the app.</p>
+      ${choices}${how}`;
     },
     trucks: () => {
       const list = S.dept.settings?.apparatus || [];
@@ -166,6 +232,12 @@ export function setupView(root, mode) {
       </div></div>`,
   };
 
+  const inboxEmail = () => {
+    const domain = (CONFIG.INBOX_DOMAIN || "").trim() || (S.api.isDemo ? "calls.example.com" : "");
+    return conn?.inbox_code && domain ? `${conn.inbox_code}@${domain}` : "";
+  };
+  const dispatchText = () => t("Hi, this is {name} from {dept}. Could you add {email} to our department's page list? It feeds our crew accountability board. Thanks.", { name: S.me?.name || "", dept: S.dept.name, email: inboxEmail() });
+
   const inviteText = (link) => `${t("Join {dept} on Fire Ground Board. Invite code: {code}", { dept: S.dept.name, code: S.dept.invite_code })}\n${link}`;
 
   // ---------------------------------------------------------------- what each step does
@@ -173,6 +245,18 @@ export function setupView(root, mode) {
     people: () => {
       const ta = root.querySelector('[name="roster"]'), out = root.querySelector("[data-count]");
       ta?.addEventListener("input", () => { const n = parseRoster(ta.value, RANKS, CREWS).length; out.textContent = n ? t("{n} people ready to add", { n }) : ""; });
+    },
+    dispatch: () => {
+      const paging = S.dept.settings?.profile?.paging || "";
+      if (!inboxEmail() || !paging || paging === "pager" || lastPage?.outcome === "created") return;
+      poll = setInterval(async () => {
+        if (!alive || steps[i] !== "dispatch") return;
+        const top = (await S.api.listDispatchInbox(S.dept.id).catch(() => [])).find((m) => m.channel === "email") || null;
+        if (top && (top.id !== lastPage?.id || top.outcome !== lastPage?.outcome)) {
+          if (top.outcome === "created") track("setup_dispatch_live", "first dispatch page came in");
+          paint();
+        }
+      }, 6000);
     },
     invite: () => {
       // Watch for crew joining while the chief is on this screen.
@@ -226,6 +310,47 @@ export function setupView(root, mode) {
         i += 1;
         paint();
       } catch (e) { toast(friendlyError(e), true); b.disabled = false; }
+    },
+    paging: async (b) => {
+      const profile = { ...(S.dept.settings?.profile || {}), paging: b.dataset.k };
+      try { await saveSettings({ profile }); track(`setup_paging_${b.dataset.k}`, `gets paged by: ${b.dataset.k}`); paint(); }
+      catch (e) { toast(friendlyError(e), true); }
+    },
+    "copy-inbox": async () => { if (await copyText(inboxEmail())) toast("Address copied."); },
+    "ask-dispatch": async () => {
+      const text = dispatchText();
+      track("setup_ask_dispatch", "shared the dispatch request");
+      if (navigator.share) { try { await navigator.share({ text }); return; } catch { /* cancelled */ } }
+      if (await copyText(text)) toast("Copied. Paste it in an email or text to dispatch.");
+    },
+    "pager-box": async () => {
+      const profile = { ...(S.dept.settings?.profile || {}), pager_box: true };
+      try { await saveSettings({ profile }); track("setup_pager_box", "wants a plug-in pager box"); toast("Thanks. We'll let you know."); paint(); }
+      catch (e) { toast(friendlyError(e), true); }
+    },
+    "test-page": async () => {
+      if (testing) return;
+      testing = true;
+      paint();
+      try {
+        let id;
+        if (S.api.isDemo) id = await S.api.startIncident(S.dept.id, { name: t("Test page"), address: "", call_type: "Other" });
+        else {
+          const r = await fetch(S.api.dispatchUrl(), {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-dispatch-token": conn.dispatch_token },
+            body: JSON.stringify({ name: t("Test page"), call_type: "Other", text: t("Test page from setup.") }),
+          });
+          const out = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(out.error === "Subscription inactive" ? "Your trial or plan isn't active, so pages can't start calls." : "The test page didn't go through. Try again in a minute.");
+          id = out.incident_id;
+        }
+        if (id) await S.api.closeIncident(id).catch(() => {});
+        track("setup_test_page", "sent a test page");
+        toast("Test page worked. It started a call and closed it.");
+      } catch (e) { toast(friendlyError(e), true); }
+      testing = false;
+      paint();
     },
     "quick-truck": (b) => {
       const k = b.dataset.k, list = S.dept.settings?.apparatus || [];
