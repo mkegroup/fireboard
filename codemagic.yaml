@@ -22,7 +22,7 @@ workflows:
         XCODE_SCHEME: App
         APP_DOMAIN: fire.mkegroup.ca
       node: 22
-      xcode: latest
+      xcode: 27.2 # pinned so a new Xcode can't break a release build without warning
       cocoapods: default
     scripts:
       - name: Check settings
