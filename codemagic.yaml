@@ -50,6 +50,7 @@ workflows:
           npm install --no-audit --no-fund
           # Big videos stream from the site instead of riding inside the app.
           rm -f web/assets/demo/*.mp4
+          rm -rf web/assets/ads   # ad files are for Meta, not the app
           npx cap sync ios
       - name: Signing
         script: |
