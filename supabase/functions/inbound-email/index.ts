@@ -6,6 +6,8 @@
 // Something has to hand the email to this function. Any of these work:
 //   * Cloudflare Email Routing with the worker in integrations/cloudflare-email-worker.js
 //     (free, instant). Posts the raw email as message/rfc822.
+//   * Zoho Mail outgoing webhook on a catch-all mailbox (JSON with toAddress, fromAddress, subject, html, summary).
+//     Put the secret in the URL as ?key=, since Zoho can't add a header.
 //   * Postmark inbound (JSON with ToFull, From, Subject, TextBody...).
 //   * Mailgun routes or SendGrid inbound parse (form posts).
 //   * Anything that posts JSON { to, from, subject, text, html }.
@@ -37,12 +39,16 @@ async function readMail(req: Request): Promise<Mail> {
     const b = await req.json().catch(() => ({})) as Record<string, unknown>;
     // deno-lint-ignore no-explicit-any
     const toFull = (b.ToFull as any[] | undefined)?.map((x) => x?.Email).join(", ") ?? "";
+    // Zoho escapes the angle brackets in its address fields.
+    const unesc = (v: string) => v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+    const html = s(b.html) || s(b.HtmlBody) || s(b["body-html"]);
     return {
-      to: [s(b.to), s(b.To), toFull, s(b.OriginalRecipient), s(b.recipient), s(b.delivered_to)].filter(Boolean).join(", "),
-      from: s(b.from) || s(b.From) || s(b.sender),
+      to: [s(b.to), s(b.To), toFull, s(b.OriginalRecipient), s(b.recipient), s(b.delivered_to), unesc(s(b.toAddress)), unesc(s(b.ccAddress))].filter(Boolean).join(", "),
+      from: s(b.from) || s(b.From) || unesc(s(b.fromAddress)) || s(b.sender),
       subject: s(b.subject) || s(b.Subject),
-      text: s(b.text) || s(b.TextBody) || s(b.StrippedTextReply) || s(b["body-plain"]),
-      html: s(b.html) || s(b.HtmlBody) || s(b["body-html"]),
+      // Zoho's summary is a short preview, so it's only used when there's no full body.
+      text: s(b.text) || s(b.TextBody) || s(b.StrippedTextReply) || s(b["body-plain"]) || (html ? "" : s(b.summary)),
+      html,
     };
   }
   const f = await req.formData().catch(() => null);

@@ -321,6 +321,16 @@ It runs on Cloudflare Email Routing, which is free and instant.
 6. In Supabase **Edge Functions > Secrets**, add `INBOUND_SECRET` with the same random string.
 7. GitHub repo > Settings > Secrets and variables > Actions > Variables > New variable: `INBOX_DOMAIN` = the domain (for example `firegroundboard.com`). Add the same in Codemagic's `fireground` group. Re-run the workflow.
 
+**Or with Zoho Mail** (domain bought anywhere, mail hosted in your Zoho account):
+
+1. Add the domain to Zoho Mail (Admin Console > Domains > Add) and put Zoho's TXT, MX and SPF records in your registrar's DNS.
+2. Make a mailbox on it, for example `calls@yourdomain`, and set it as the domain's **Catch-all Address** (Admin Console > Domains > your domain > Catch-all Address).
+3. Signed in as `calls@`, open **Settings > Developer Space > Outgoing Webhooks > Add new configuration**, entity **Mail**, full data, condition **To contains @yourdomain** (or tag the mail with a filter and use Tagged emails). Webhook URL:
+   `https://YOUR_PROJECT_REF.supabase.co/functions/v1/inbound-email?key=YOUR_INBOUND_SECRET`
+4. Supabase secret `INBOUND_SECRET` and the `INBOX_DOMAIN` variable as in steps 6 and 7 above.
+
+Zoho only puts the To and Cc addresses in its webhook, so a page sent to the department address as Bcc won't be matched. Cloudflare doesn't have that limit.
+
 Test: on Connections, copy your address and send it an email like `CALL: STRUCTURE FIRE ADDR: 1 MAIN ST`. A call should start within seconds and show under Recent dispatch messages.
 
 ### Group chat
