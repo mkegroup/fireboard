@@ -1,7 +1,7 @@
 // Connections: dispatch email, dispatch webhook, group chat, training calendar.
 // Owner only. Every secret comes from the server through get_integrations().
 import { CONFIG } from "./config.js";
-import { S, isOwner, go } from "./state.js";
+import { S, isOwner, go, inboxAddress } from "./state.js";
 import { esc, copyText, friendlyError, formData, ago } from "./util.js";
 import { icon, toast, confirmSheet } from "./ui.js";
 import { bindActions, bottomNav, demoStrip } from "./app.js";
@@ -32,8 +32,7 @@ export function connectionsView(root) {
       S.api.listDispatchInbox(S.dept.id).catch(() => []),
     ]);
     if (!alive) return;
-    const domain = (CONFIG.INBOX_DOMAIN || "").trim() || (S.api.isDemo ? "calls.example.com" : "");
-    const email = domain ? `${c.inbox_code}@${domain}` : "";
+    const email = inboxAddress(c.inbox_code, CONFIG.INBOX_DOMAIN, S.api.isDemo);
     const hook = `${S.api.dispatchUrl()}?token=${c.dispatch_token}`;
     const cal = S.api.calendarUrl(c.calendar_token);
     const webcal = cal.replace(/^https:/, "webcal:");

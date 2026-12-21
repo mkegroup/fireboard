@@ -329,6 +329,14 @@ It runs on Cloudflare Email Routing, which is free and instant.
    `https://YOUR_PROJECT_REF.supabase.co/functions/v1/inbound-email?key=YOUR_INBOUND_SECRET`
 4. Supabase secret `INBOUND_SECRET` and the `INBOX_DOMAIN` variable as in steps 6 and 7 above.
 
+**Or with a mailbox you already have** (no new domain, nothing to buy):
+
+1. Pick one existing mailbox just for this, for example `pages@mkegroup.ca`. Each department's address becomes `pages+<code>@mkegroup.ca`, and Zoho delivers plus addresses to that mailbox. Check first: send an email to `pages+test@mkegroup.ca` and make sure it lands there.
+2. Signed in as that mailbox, add the outgoing webhook as in step 3 above, with the condition **To contains pages+**.
+3. Set `INBOX_DOMAIN` to the mailbox itself, `pages@mkegroup.ca`, in GitHub and Codemagic. The app sees the `@` and builds the plus addresses.
+
+Mail to that mailbox without a department code is ignored by the function.
+
 Zoho only puts the To and Cc addresses in its webhook, so a page sent to the department address as Bcc won't be matched. Cloudflare doesn't have that limit.
 
 Test: on Connections, copy your address and send it an email like `CALL: STRUCTURE FIRE ADDR: 1 MAIN ST`. A call should start within seconds and show under Recent dispatch messages.

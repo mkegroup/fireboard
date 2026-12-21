@@ -26,8 +26,9 @@ export const CONFIG = {
     taxNote: "plus tax",
   },
 
-  // Dispatch email domain. Each department gets <code>@<this domain>.
-  // Empty until inbound email is set up (see SETUP.md, "Dispatch email").
+  // Dispatch email. Either a domain (each department gets <code>@<domain>, needs a catch-all)
+  // or one mailbox you already have, like "pages@mkegroup.ca" (each department gets
+  // pages+<code>@mkegroup.ca, no new domain needed). Empty until set up (SETUP.md, "Dispatch email").
   INBOX_DOMAIN: "",
   // Public key for call alerts in browsers (Android, computers). Safe to share.
   // Its private half is the VAPID_PRIVATE_KEY secret in Supabase.

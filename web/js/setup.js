@@ -2,7 +2,7 @@
 // is done right there: no hunting through menus. Any step can be skipped and finished later from the home screen.
 // Crew who join get a short version: how the board works and call alerts.
 import { CONFIG, IS_NATIVE } from "./config.js";
-import { S, RANKS, CREWS, APP_KINDS, SMS_CONSENT, isOfficer, isOwner, go } from "./state.js";
+import { S, RANKS, CREWS, APP_KINDS, SMS_CONSENT, isOfficer, isOwner, go, inboxAddress } from "./state.js";
 import { esc, copyText, friendlyError, parseRoster, ago } from "./util.js";
 import { icon, toast, field, input, select, textarea } from "./ui.js";
 import { askForPush, pushState } from "./native.js";
@@ -236,8 +236,7 @@ export function setupView(root, mode) {
   };
 
   const inboxEmail = () => {
-    const domain = (CONFIG.INBOX_DOMAIN || "").trim() || (S.api.isDemo ? "calls.example.com" : "");
-    return conn?.inbox_code && domain ? `${conn.inbox_code}@${domain}` : "";
+    return inboxAddress(conn?.inbox_code, CONFIG.INBOX_DOMAIN, S.api.isDemo);
   };
   const dispatchText = () => t("Hi, this is {name} from {dept}. Could you add {email} to our department's page list? It feeds our crew accountability board. Thanks.", { name: S.me?.name || "", dept: S.dept.name, email: inboxEmail() });
 

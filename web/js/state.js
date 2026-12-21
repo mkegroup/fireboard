@@ -68,3 +68,11 @@ export function go(hash) {
   if (location.hash === hash) S.rerender();
   else location.hash = hash;
 }
+
+/** A department's dispatch email address, from CONFIG.INBOX_DOMAIN (a domain or one mailbox). */
+export function inboxAddress(code, setting, demo = false) {
+  const v = String(setting || "").trim() || (demo ? "calls.example.com" : "");
+  if (!code || !v) return "";
+  const at = v.lastIndexOf("@");
+  return at > 0 ? `${v.slice(0, at).split("+")[0]}+${code}@${v.slice(at + 1)}` : `${code}@${v.replace(/^@/, "")}`;
+}
