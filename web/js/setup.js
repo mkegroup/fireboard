@@ -2,7 +2,7 @@
 // is done right there: no hunting through menus. Any step can be skipped and finished later from the home screen.
 // Crew who join get a short version: how the board works and call alerts.
 import { CONFIG, IS_NATIVE } from "./config.js";
-import { S, RANKS, CREWS, APP_KINDS, isOfficer, isOwner, go } from "./state.js";
+import { S, RANKS, CREWS, APP_KINDS, SMS_CONSENT, isOfficer, isOwner, go } from "./state.js";
 import { esc, copyText, friendlyError, parseRoster, ago } from "./util.js";
 import { icon, toast, field, input, select, textarea } from "./ui.js";
 import { askForPush, pushState } from "./native.js";
@@ -44,6 +44,7 @@ export function setupView(root, mode) {
   const crew = mode === "crew" || !isOfficer();
   // Dispatch details belong to the owner, so other officers skip that step.
   const steps = crew ? CREW : CHIEF.filter((s) => s !== "dispatch" || isOwner());
+  let sms; // the owner's texting opt-in, loaded on the first step
   let conn = null; // the department's dispatch address and key, loaded on the dispatch step
   let lastPage = null; // newest message in the dispatch inbox
   let testing = false;
@@ -86,8 +87,9 @@ export function setupView(root, mode) {
 
   // ---------------------------------------------------------------- the steps
   const BODIES = {
-    dept: () => {
+    dept: async () => {
       const p = S.dept.settings?.profile || {};
+      if (isOwner() && sms === undefined) sms = await S.api.getSmsOptin(S.dept.id).catch(() => null);
       return `<div class="h2" style="font-size:28px">${t("Let's get {dept} ready", { dept: S.dept.name })}</div>
       <p class="muted" style="margin:6px 0 16px">About 5 minutes. You can skip anything and come back to it.</p>
       <form class="panel" id="st-dept" novalidate>
@@ -97,6 +99,7 @@ export function setupView(root, mode) {
         ${field("How many members?", select("size", SIZES, p.size || ""))}
         ${field("Best phone number for you", input("phone", p.phone || "", 'type="tel" inputmode="tel" autocomplete="tel" placeholder="Optional"'),
           "Only used if you want a hand getting set up. Never shared.")}
+        ${isOwner() ? `<label class="check sms-check"><input type="checkbox" name="sms" ${sms?.on ? "checked" : ""}><span class="small">${esc(t(SMS_CONSENT))}</span></label>` : ""}
       </form>`;
     },
     dispatch: async () => {
@@ -268,7 +271,21 @@ export function setupView(root, mode) {
     const f = root.querySelector("#st-dept");
     if (!f) return;
     const v = (n) => (f.querySelector(`[name="${n}"]`)?.value || "").trim();
-    const profile = { province: v("province"), town: v("town").slice(0, 60), size: v("size"), phone: v("phone").replace(/[^\d+()\-. x]/g, "").slice(0, 30) };
+    // Keep what's already in the profile (ad source, paging answer) and only change these fields.
+    const profile = { ...(S.dept.settings?.profile || {}), province: v("province"), town: v("town").slice(0, 60), size: v("size"), phone: v("phone").replace(/[^\d+()\-. x]/g, "").slice(0, 30) };
+    const box = f.querySelector('[name="sms"]');
+    if (box) {
+      const want = box.checked, had = !!sms?.on;
+      const digits = profile.phone.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+      if (want && !/^[2-9]\d{9}$/.test(digits)) {
+        throw new Error(t("Add a 10 digit mobile number to get texts, or untick the box."));
+      }
+      if (want !== had || (want && sms?.phone && !sms.phone.endsWith(digits))) {
+        await S.api.setSmsOptin(S.dept.id, digits, want, SMS_CONSENT, "setup");
+        sms = { on: want, phone: "+1" + digits };
+        if (want) track("sms_optin", "ticked texting in setup");
+      }
+    }
     await saveSettings({ profile });
     track("setup_dept", `${profile.town || ""} ${profile.province || ""}`.trim());
   }
@@ -306,7 +323,7 @@ export function setupView(root, mode) {
         if (i === steps.length - 1) return finish();
         // Saving can redraw the app; it picks up where we left off from this.
         if (!crew) remember(steps[i + 1]);
-        if (steps[i] === "dept") await saveDept();
+        if (steps[i] === "dept") { try { await saveDept(); } catch (e) { if (!crew) remember(steps[i]); throw e; } }
         i += 1;
         paint();
       } catch (e) { toast(friendlyError(e), true); b.disabled = false; }

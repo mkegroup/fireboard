@@ -5,7 +5,7 @@ import { initTrack, track, firstTouch } from "./track.js";
 import { guideView } from "./guide.js";
 import { setupView, setupDone } from "./setup.js";
 import { startTour } from "./tour.js";
-import { S, RANKS, CREWS, CALL_TYPES, APP_KINDS, isOfficer, isOwner, hasAccess, planLabel, go } from "./state.js";
+import { S, RANKS, CREWS, CALL_TYPES, APP_KINDS, SMS_CONSENT, isOfficer, isOwner, hasAccess, planLabel, go } from "./state.js";
 import { esc, initials, colorFor, dateTime, dateLabel, elapsed, ago, daysUntil, download, csv, todayISO, formData, copyText, friendlyError, applyTheme, getTheme, setTheme, soundOn, setSound, alertTone } from "./util.js";
 import { icon, toast, openSheet, confirmSheet, field, input, select, textarea } from "./ui.js";
 import { boardView } from "./board.js";
@@ -206,10 +206,10 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // Save where the new department's owner first came from (ad, search, post) so Admin can show what works.
-async function saveSource() {
+async function saveSource(extra = {}) {
   const src = firstTouch();
-  if (!src || !S.dept || S.api.isDemo) return;
-  const profile = { ...(S.dept.settings?.profile || {}), source: src };
+  if (!S.dept || S.api.isDemo || (!src && !extra.phone)) return;
+  const profile = { ...(S.dept.settings?.profile || {}), ...(src ? { source: src } : {}), ...(extra.phone ? { phone: extra.phone.slice(0, 30) } : {}) };
   await S.api.updateDepartment(S.dept.id, { settings: { ...(S.dept.settings || {}), profile } }).catch(() => {});
   S.dept.settings = { ...(S.dept.settings || {}), profile };
 }
@@ -657,6 +657,8 @@ async function renderOnboarding(code = "") {
         ${field("Department name", input("dept", "", 'placeholder="e.g. Pine Ridge Fire" autocapitalize="words"'))}
         ${field("Your name", input("name", "", 'autocomplete="name" autocapitalize="words"'))}
         <details class="more"><summary class="muted small">Your rank (optional)</summary><div style="margin-top:10px">${field("Rank", select("rank", RANKS, "Chief"))}</div></details>
+        ${field("Mobile number", input("mobile", "", 'type="tel" inputmode="tel" autocomplete="tel" placeholder="Optional"'))}
+        <label class="check sms-check"><input type="checkbox" name="sms"><span class="small">${esc(t(SMS_CONSENT))}</span></label>
         <div class="error-text" data-err hidden></div>
         <button class="btn primary block" style="margin-top:16px">${IS_NATIVE ? "Create department" : "Start free trial"}</button>
       </form>
@@ -690,6 +692,8 @@ async function renderOnboarding(code = "") {
         ${field("Department name", input("dept", "", 'placeholder="e.g. Pine Ridge Fire" autocapitalize="words"'))}
         ${field("Your name", input("name", "", 'autocomplete="name" autocapitalize="words"'))}
         <details class="more"><summary class="muted small">Your rank (optional)</summary><div style="margin-top:10px">${field("Rank", select("rank", RANKS, "Chief"))}</div></details>
+        ${field("Mobile number", input("mobile", "", 'type="tel" inputmode="tel" autocomplete="tel" placeholder="Optional"'))}
+        <label class="check sms-check"><input type="checkbox" name="sms"><span class="small">${esc(t(SMS_CONSENT))}</span></label>
         <div class="error-text" data-err hidden></div>
         <button class="btn block" style="margin-top:16px">${IS_NATIVE ? "Create department" : "Start free trial"}</button>
       </form>`}`}
@@ -760,6 +764,9 @@ async function renderOnboarding(code = "") {
   handle("#create-form", async (f) => {
     if (!f.dept || f.dept.length < 2) throw new Error("Enter your department name.");
     if (!f.name) throw new Error("Enter your name.");
+    const digits = (f.mobile || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+    if (f.sms && !/^[2-9]\d{9}$/.test(digits)) throw new Error("Add a 10 digit mobile number to get texts, or untick the box.");
+    if (f.mobile && !/^[2-9]\d{9}$/.test(digits)) throw new Error("That mobile number doesn't look right. Use 10 digits.");
     const deptId = await S.api.createDepartment(f.dept, f.name, f.rank || "Chief");
     track("dept", f.dept);
     const ref = (() => { try { return localStorage.getItem("fgb_referral"); } catch { return null; } })();
@@ -767,7 +774,8 @@ async function renderOnboarding(code = "") {
     localStorage.setItem("fgb_dept", deptId);
     location.hash = "#/";
     await afterSignIn();
-    await saveSource();
+    await saveSource({ phone: f.mobile || undefined });
+    if (f.sms) { await S.api.setSmsOptin(deptId, digits, true, SMS_CONSENT, "signup").catch(() => {}); track("sms_optin", "ticked texting at sign-up"); }
     go("#/setup");
   });
 }

@@ -454,6 +454,10 @@ export function createApi() {
     async referralPreview(code) {
       return must(await sb.rpc("referral_preview", { p_code: code }));
     },
+    async setSmsOptin(deptId, phone, on, text, source) {
+      must(await sb.rpc("set_sms_optin", { p_dept: deptId, p_phone: phone || null, p_on: !!on, p_text: text || null, p_source: source || null }));
+    },
+    async getSmsOptin(deptId) { return must(await sb.rpc("my_sms_optin", { p_dept: deptId })); },
     /** Marks you as active in this department (at most once an hour). Never throws. */
     touchActive(deptId) {
       return sb.rpc("touch_active", { p_dept: deptId }).then(() => null, () => null);

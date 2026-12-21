@@ -413,6 +413,27 @@ set role authenticated;
 select t_eq(jsonb_array_length(public.admin_settings()->'alerts'), 2, 'alert choices saved');
 reset role;
 
+-- ---------- Texting opt-in ----------
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000a',false);
+set role authenticated;
+select t_fail($$select public.set_sms_optin((select v::uuid from ids where k='deptA'), '555-12', true)$$, '10 digit');
+select public.set_sms_optin((select v::uuid from ids where k='deptA'), '(613) 555-0142', true, 'Text me setup help', 'signup');
+select t_eq(public.my_sms_optin((select v::uuid from ids where k='deptA'))->>'phone', '+16135550142', 'owner opts in, number cleaned up');
+select t_eq((select count(*) from sms_optins)::int, 0, 'opt-in table hidden from the app');
+reset role;
+select t_eq((select count(*) from platform_events where kind = 'sms_optin')::int, 1, 'opt-in event for Sydan');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000b',false);
+set role authenticated;
+select t_fail($$select public.set_sms_optin((select v::uuid from ids where k='deptA'), '6135550199', true)$$, 'only the department owner');
+select t_eq(public.my_sms_optin((select v::uuid from ids where k='deptA')) is null, true, 'others cannot read the number');
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000a',false);
+set role authenticated;
+select public.set_sms_optin((select v::uuid from ids where k='deptA'), null, false);
+select t_eq(public.my_sms_optin((select v::uuid from ids where k='deptA'))->>'on', 'false', 'owner opts out');
+reset role;
+
 -- ---------- Bulk import ----------
 reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000a',false);

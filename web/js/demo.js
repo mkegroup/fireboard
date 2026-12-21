@@ -411,6 +411,8 @@ export function createDemoApi() {
     async referralPreview() { return null; },
     async claimReferral() { return false; },
     touchActive() { return Promise.resolve(null); },
+    async setSmsOptin(_d, phone, on) { db.sms = { phone, on: !!on }; },
+    async getSmsOptin() { return db.sms || null; },
     async myReferrals() {
       return [
         { name: "Lakeview Fire", joined_at: new Date(now - 40 * 86400000).toISOString(), paying: true, credited: true },

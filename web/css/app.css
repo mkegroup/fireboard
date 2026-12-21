@@ -1219,3 +1219,6 @@ html.map-open .fab, html.map-open .chat-fab { visibility: hidden; }
   .tl { grid-template-columns: 22px 1fr; }
   .tl > span:last-child { grid-column: 2; text-align: left; color: var(--muted); }
 }
+.sms-check { align-items: flex-start; margin-top: 12px; min-height: 0; }
+.sms-check input { margin-top: 2px; }
+.sms-check span { color: var(--muted); line-height: 1.4; }
