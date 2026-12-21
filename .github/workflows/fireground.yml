@@ -127,10 +127,12 @@ jobs:
       - if: steps.ready.outputs.go == 'yes'
         name: Database and functions
         run: |
-          supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
-          supabase db push --linked --password "$SUPABASE_DB_PASSWORD"
+          # Supabase's API sometimes answers 502 for a minute. Each step gets 3 tries, a minute apart.
+          try() { for n in 1 2 3; do "$@" && return 0; [ $n -lt 3 ] && { echo "::warning::Retrying in 60s: $1 $2"; sleep 60; }; done; return 1; }
+          try supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          try supabase db push --linked --password "$SUPABASE_DB_PASSWORD"
           # Deploys every function in supabase/functions (folders starting with _ are shared code).
-          supabase functions deploy --project-ref "$PROJECT_REF"
+          try supabase functions deploy --project-ref "$PROJECT_REF"
       - if: steps.ready.outputs.go == 'yes'
         name: Sign-in code email design
         run: |

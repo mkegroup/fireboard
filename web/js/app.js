@@ -193,8 +193,17 @@ async function afterSignIn() {
   setDept(pick);
   if (/^#\/join\//.test(location.hash) || !location.hash) location.replace("#/");
   route();
+  if (S.dept) S.api.touchActive(S.dept.id);
   checkActivated().catch(() => {});
 }
+
+// Phones keep the app open for days, so coming back to it counts as being active too (the server limits this to hourly).
+let lastTouch = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !S.dept || S.api?.isDemo || Date.now() - lastTouch < 30 * 60 * 1000) return;
+  lastTouch = Date.now();
+  S.api.touchActive(S.dept.id);
+});
 
 // Save where the new department's owner first came from (ad, search, post) so Admin can show what works.
 async function saveSource() {

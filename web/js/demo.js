@@ -410,6 +410,7 @@ export function createDemoApi() {
     async saveIncidentReport(iid, report) { const i = db.incidents.find((x) => x.id === iid); if (i) i.report = report; },
     async referralPreview() { return null; },
     async claimReferral() { return false; },
+    touchActive() { return Promise.resolve(null); },
     async myReferrals() {
       return [
         { name: "Lakeview Fire", joined_at: new Date(now - 40 * 86400000).toISOString(), paying: true, credited: true },

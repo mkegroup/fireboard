@@ -454,6 +454,10 @@ export function createApi() {
     async referralPreview(code) {
       return must(await sb.rpc("referral_preview", { p_code: code }));
     },
+    /** Marks you as active in this department (at most once an hour). Never throws. */
+    touchActive(deptId) {
+      return sb.rpc("touch_active", { p_dept: deptId }).then(() => null, () => null);
+    },
     async claimReferral(deptId, code) {
       return must(await sb.rpc("claim_referral", { p_dept: deptId, p_code: code }));
     },

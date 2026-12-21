@@ -76,7 +76,11 @@ Deno.serve(async (req) => {
   } catch (e) { problems.push(`webhook check: ${(e as Error).message}`); }
   const mode = env("STRIPE_SECRET_KEY", "").startsWith("sk_live") || env("STRIPE_SECRET_KEY", "").startsWith("rk_live") ? "live" : "test";
   if (problems.length) await logError(admin, "billing self-check", new Error(problems.join("; ")));
+  // Calls someone forgot to close: closed 24 hours after they started, so boards and stats stay right.
+  const { data: closedStale, error: staleErr } = await admin.rpc("close_stale_incidents");
+  if (staleErr) await logError(admin, "closing old calls", staleErr);
+
   await sweepAdminEvents(admin);
   const mail = await sweepOwnerEmails(admin).catch(async (e) => { await logError(admin, "owner emails", e); return { sent: 0 }; });
-  return json({ checked, failed, emails: mail.sent, billing: { mode, webhook, prices, problems } }, failed || problems.length ? 207 : 200);
+  return json({ checked, failed, closed_stale: closedStale ?? 0, emails: mail.sent, billing: { mode, webhook, prices, problems } }, failed || problems.length ? 207 : 200);
 });

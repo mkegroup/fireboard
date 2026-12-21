@@ -93,8 +93,8 @@ export function adminView(root) {
       <h1>Admin</h1><span class="sub">MKE Group only</span>
       <button class="iconbtn ghost" data-act="refresh" aria-label="Refresh">${icon("log")}</button>
     </div>
-    <div class="wrap"><nav class="views" aria-label="Admin sections">${[["overview", "Overview"], ["activity", "Activity"], ["departments", "Departments"], ["users", "People"], ["alerts", "Alerts"]]
-      .map(([k, l]) => `<button data-act="tab" data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</nav></div></header>
+    <div class="wrap"><nav class="views" aria-label="Admin sections">${[["overview", "Overview"], ["activity", "Activity"], ["departments", "Departments", "Depts"], ["users", "People"], ["alerts", "Alerts"]]
+      .map(([k, l, sh]) => `<button data-act="tab" data-tab="${k}" class="${tab === k ? "on" : ""}">${sh ? `<span class="long">${l}</span><span class="short">${sh}</span>` : l}</button>`).join("")}</nav></div></header>
     <div class="wrap" id="admin-body" style="padding-top:16px;padding-bottom:40px"><div class="spinner"></div></div>
   </div>
   ${S.dept ? bottomNav("admin") : ""}`;
@@ -119,9 +119,9 @@ export function adminView(root) {
       <div class="tiles">
         <div class="tile big"><small>Monthly recurring revenue</small><b>${cad(o.mrr)}</b><span>${cad(o.mrr * 12, false)} a year${o.mrr_pending ? `. Another ${cad(o.mrr_pending)} starts when trials end.` : ""}</span></div>
         <div class="tile"><small>Collected, 30 days</small><b>${cad(o.collected_30d)}</b><span>${cad(o.collected_all, false)} all time</span></div>
-        <div class="tile"><small>Paying departments</small><b>${num(paying)}</b><span>${num(o.departments)} departments in total</span></div>
+        <div class="tile"><small>Paying departments</small><b>${num(paying)}</b><span>${num(o.departments)} departments in total${o.internal ? `, not counting your ${num(o.internal)} test ${o.internal === 1 ? "one" : "ones"}` : ""}</span></div>
         <div class="tile"><small>Free trials running</small><b>${num((st.trial || 0) + (st.plan_set || 0))}</b><span>${num(st.plan_set || 0)} already picked a plan</span></div>
-        <div class="tile"><small>People using the app</small><b>${num(o.seats)}</b><span>${num(o.users_active_7d)} active this week. ${num(o.phones)} iPhones.</span></div>
+        <div class="tile"><small>People using the app</small><b>${num(o.seats)}</b><span>${num(o.users_active_7d)} active this week. ${num(o.phones)} ${o.phones === 1 ? "iPhone" : "iPhones"}.</span></div>
         <div class="tile"><small>Incidents, 30 days</small><b>${num(o.incidents_30d)}</b><span>${num(o.incidents_from_dispatch_30d)} from dispatch. ${num(o.incidents_active)} active now.</span></div>
       </div>
 

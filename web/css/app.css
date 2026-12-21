@@ -289,7 +289,7 @@ button.row:active, a.row:active { background: var(--raise); }
 .tally button .bar { width: 60%; height: 3px; border-radius: 2px; }
 .tally button.zero b { color: var(--faint); }
 
-.views { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.views { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .views::-webkit-scrollbar { display: none; }
 .views button, .views a {
   flex: none; display: inline-flex; align-items: center; text-decoration: none; height: 46px; padding: 0 14px; font: 800 16px/1 var(--head); letter-spacing: 1px; text-transform: uppercase; color: var(--faint);
@@ -916,6 +916,15 @@ ol.steps b { color: var(--text); }
    ============================================================ */
 .admin .topbar .sub { margin-right: auto; }
 .admin .views { border-bottom: 0; }
+.admin .views button { margin-bottom: 0; }
+.views .short { display: none; }
+/* Admin tabs fit on one row on a phone instead of scrolling sideways. */
+@media (max-width: 520px) {
+  .admin .views { gap: 0; justify-content: space-between; }
+  .admin .views button { padding: 0 6px; font-size: 14px; letter-spacing: 0.4px; }
+  .admin .views .long { display: none; }
+  .admin .views .short { display: inline; }
+}
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 13px; min-width: 0; }
 .tile small { display: block; font: 700 12px/1.2 var(--head); letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }

@@ -393,7 +393,8 @@ insert into platform_admins(user_id) values ('00000000-0000-0000-0000-0000000000
 insert into platform_events(kind, title, amount, dept_id) values ('payment', 'Payment received', 99.99, (select v::uuid from ids where k='deptA'));
 set role authenticated;
 select t_eq(public.is_platform_admin(), true, 'admin recognized');
-select t_eq((public.admin_overview()->>'departments')::int, 2, 'admin sees every department');
+select t_eq((public.admin_overview()->>'departments')::int + (public.admin_overview()->>'internal')::int, 2, 'admin sees every department');
+select t_eq((public.admin_overview()->>'internal')::int, 1, 'admin''s own department kept out of the numbers');
 select t_eq((public.admin_overview()->>'collected_30d')::numeric, 99.99, 'payments add up');
 select t_eq(jsonb_array_length(public.admin_overview()->'weeks'), 12, '12 weeks of history');
 select t_eq(jsonb_array_length(public.admin_departments('combermere')), 1, 'department search');
@@ -402,6 +403,13 @@ select t_eq(jsonb_array_length(public.admin_users('alice')), 1, 'user search');
 select t_eq(public.admin_events(null, 'quote')->0->>'kind', 'quote', 'activity filter');
 select t_eq(public.admin_extend_trial((select v::uuid from ids where k='deptB'), 30) > now() + interval '29 days', true, 'admin extends a trial');
 select public.admin_set_alerts(array['payment','quote']);
+select public.touch_active((select v::uuid from ids where k='deptB'));
+reset role;
+select t_eq((select count(*) from members where last_active_at is not null)::int, 1, 'opening the app marks you active');
+insert into incidents(dept_id, name, started_at) values ((select v::uuid from ids where k='deptA'), 'Forgotten call', now() - interval '30 hours');
+select t_eq(public.close_stale_incidents() >= 1, true, 'calls left open close after 24 hours');
+select t_eq((select status from incidents where name = 'Forgotten call'), 'closed', 'old call is closed');
+set role authenticated;
 select t_eq(jsonb_array_length(public.admin_settings()->'alerts'), 2, 'alert choices saved');
 reset role;
 
