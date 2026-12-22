@@ -75,7 +75,7 @@ export async function intake(
   }).select("id, dept_id, name, address, status, par_started_at").single();
   if (error || !inc) {
     console.error("intake insert failed", error);
-    return { status: 500, body: { error: "Could not create incident" } };
+    return { status: 500, body: { error: "Could not create incident", detail: error?.message ?? null, code: error?.code ?? null } };
   }
 
   const events: { incident_id: string; dept_id: string; actor: string; kind: string; message: string }[] = [
