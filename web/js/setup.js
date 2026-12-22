@@ -10,9 +10,9 @@ import { refreshDept, bindActions, logo, demoStrip } from "./app.js";
 import { track } from "./track.js";
 import { t } from "./i18n.js";
 
-const PROVINCES = [["", "Choose one"], ["ON", "Ontario"], ["QC", "Quebec"], ["NS", "Nova Scotia"], ["NB", "New Brunswick"], ["MB", "Manitoba"],
-  ["BC", "British Columbia"], ["PE", "Prince Edward Island"], ["SK", "Saskatchewan"], ["AB", "Alberta"], ["NL", "Newfoundland and Labrador"],
-  ["YT", "Yukon"], ["NT", "Northwest Territories"], ["NU", "Nunavut"], ["US", "United States"]];
+const PROVINCES = [["", "Choose one"], ["AB", "Alberta"], ["BC", "British Columbia"], ["MB", "Manitoba"], ["NB", "New Brunswick"],
+  ["NL", "Newfoundland and Labrador"], ["NT", "Northwest Territories"], ["NS", "Nova Scotia"], ["NU", "Nunavut"], ["ON", "Ontario"],
+  ["PE", "Prince Edward Island"], ["QC", "Quebec"], ["SK", "Saskatchewan"], ["YT", "Yukon"], ["US", "Outside Canada (US)"]];
 const SIZES = [["", "Choose one"], ["under20", "Under 20"], ["20to40", "20 to 40"], ["40to60", "40 to 60"], ["60plus", "More than 60"]];
 const QUICK = ["Engine", "Pumper", "Tanker", "Rescue", "Brush", "Ladder", "Command"];
 
@@ -67,18 +67,19 @@ export function setupView(root, mode) {
     ${demoStrip()}
     <div class="screen">
       <div class="wrap" style="padding-top:calc(20px + env(safe-area-inset-top));max-width:560px;padding-bottom:40px">
-        <div style="display:flex;align-items:center;gap:10px"><div style="width:150px">${logo()}</div><div class="grow"></div>
+        <div class="setup-head"><div style="width:150px">${logo()}</div>
           <span class="muted small">${t("Step {a} of {b}", { a: i + 1, b: steps.length })}</span></div>
         ${bar()}
         ${crew ? "" : `<div class="banner" style="margin-bottom:14px">${icon("flame")}<div class="grow"><b>Paged out right now?</b></div><button class="btn sm" data-act="later">Go to the board</button></div>`}
         <div data-step="${s}">${body}</div>
-        <div style="display:flex;gap:8px;margin-top:22px;align-items:center">
-          ${i > 0 ? `<button class="btn quiet" data-act="back">${icon("back", "sm")} Back</button>` : ""}
-          <div class="grow"></div>
-          ${crew || last ? "" : `<button class="btn quiet" data-act="skip">Skip for now</button>`}
-          <button class="btn primary" data-act="next">${last ? (crew ? "Go to the board" : "Finish") : "Next"} ${last ? "" : icon("chev", "sm")}</button>
+        <div class="setup-foot">
+          ${i > 0 ? `<button class="btn quiet" data-act="back">${icon("back", "sm")} Back</button>` : "<span></span>"}
+          <div class="setup-go">
+            ${crew || last ? "" : `<button class="btn quiet" data-act="skip">Skip this step</button>`}
+            <button class="btn primary" data-act="next">${last ? (crew ? "Go to the board" : "Finish") : "Next"} ${last ? "" : icon("chev", "sm")}</button>
+          </div>
         </div>
-        ${crew ? "" : `<div style="text-align:center;margin-top:18px"><button class="btn quiet sm" data-act="later">I'll finish later</button><p class="muted small" style="margin-top:4px">${t("We'll pick up here next time you open Fire Ground Board.")}</p></div>`}
+        ${crew ? "" : `<p class="setup-later muted small">Busy? <button class="linkish" data-act="later">Finish later</button>. We'll pick up here next time.</p>`}
       </div>
     </div>`;
     window.scrollTo(0, 0);
@@ -108,7 +109,7 @@ export function setupView(root, mode) {
       const email = inboxEmail();
       if (paging && paging !== "pager") lastPage = (await S.api.listDispatchInbox(S.dept.id).catch(() => [])).find((m) => m.channel === "email") || null;
       const choices = `<div class="list">${PAGING.map(([k, title, meta]) => `
-        <button class="row" data-act="paging" data-k="${k}" aria-pressed="${paging === k}">
+        <button class="row row-wrap" data-act="paging" data-k="${k}" aria-pressed="${paging === k}">
           <div class="grow"><div class="title">${esc(t(title))}</div><div class="meta">${esc(t(meta))}</div></div>
           <span class="tick" style="${paging === k ? "" : "visibility:hidden"}">${icon("check", "sm")}</span>
         </button>`).join("")}</div>`;
@@ -163,7 +164,7 @@ export function setupView(root, mode) {
       <div class="panel">
         <div style="display:flex;flex-wrap:wrap;gap:8px">${QUICK.map((k) => `<button class="btn sm" data-act="quick-truck" data-k="${k}">${icon("plus", "sm")} ${esc(t(k))}</button>`).join("")}</div>
         <form id="st-truck" style="display:flex;gap:8px;margin-top:12px" novalidate>
-          ${input("name", "", 'placeholder="Or type a name, like Tanker 2" style="flex:1"')}
+          ${input("name", "", 'placeholder="Or type one" style="flex:1"')}
           ${select("kind", APP_KINDS, "Engine", 'aria-label="Type" style="width:auto"')}
           <button class="btn">Add</button></form>
         <div style="margin-top:14px">${list.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${list.map((a, n) => `<span class="chip">${icon("truck", "sm")}${esc(a.name)} <button data-act="del-truck" data-i="${n}" class="faint" aria-label="Remove ${esc(a.name)}">${icon("close", "sm")}</button></span>`).join("")}</div>`

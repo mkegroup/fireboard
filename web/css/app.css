@@ -175,6 +175,7 @@ button.row:active, a.row:active { background: var(--raise); }
 .row .grow { flex: 1; min-width: 0; }
 .row .title { font: 700 18px/1.15 var(--head); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .meta { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-wrap .title, .row-wrap .meta { white-space: normal; }
 .chev { color: var(--faint); }
 
 .avatar {
@@ -459,6 +460,17 @@ button.row:active, a.row:active { background: var(--raise); }
 
 /* ---------- onboarding helpers ---------- */
 .setup { padding: 16px 16px 8px; }
+.setup-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.setup-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 22px; }
+.setup-go { display: flex; align-items: center; gap: 8px; }
+.setup-later { text-align: center; margin-top: 18px; }
+.linkish { background: none; border: 0; padding: 0; color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (max-width: 520px) {
+  .setup-foot { flex-direction: column-reverse; align-items: stretch; }
+  .setup-foot > span:empty { display: none; }
+  .setup-go { flex-direction: column-reverse; align-items: stretch; }
+  .setup-go .btn, .setup-foot > .btn { width: 100%; justify-content: center; }
+}
 .setup-steps { margin: 12px 0 4px; display: flex; flex-direction: column; gap: 2px; }
 .setup-step { display: flex; align-items: center; gap: 12px; padding: 10px 2px; text-decoration: none; color: var(--text); border-top: 1px solid var(--line); }
 .setup-step:first-child { border-top: 0; }
