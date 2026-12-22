@@ -69,10 +69,17 @@ export async function intake(
     return { status: 200, body: { ok: true, incident_id: dupe.id, duplicate: true } };
   }
 
-  const { data: inc, error } = await admin.from("incidents").insert({
+  const row: Record<string, unknown> = {
     dept_id: dept.id, name: page.name, address: page.address, call_type: page.callType, lat: page.lat, lng: page.lng,
     source: channel === "email" ? "email" : "dispatch",
-  }).select("id, dept_id, name, address, status, par_started_at").single();
+  };
+  let { data: inc, error } = await admin.from("incidents").insert(row).select("id, dept_id, name, address, status, par_started_at").single();
+  if (error?.code === "PGRST204") {
+    // The API's picture of the table is out of date. A call still beats a map pin, so try without the extras.
+    console.error("intake: retrying without map columns", error.message);
+    delete row.lat; delete row.lng;
+    ({ data: inc, error } = await admin.from("incidents").insert(row).select("id, dept_id, name, address, status, par_started_at").single());
+  }
   if (error || !inc) {
     console.error("intake insert failed", error);
     return { status: 500, body: { error: "Could not create incident", detail: error?.message ?? null, code: error?.code ?? null } };
