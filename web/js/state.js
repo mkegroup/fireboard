@@ -14,7 +14,7 @@ export const RANKS = ["Firefighter", "Probationary Firefighter", "Engineer/Drive
 export const CREWS = ["Alpha", "Bravo", "Charlie", "Delta", "RIT", "Command"];
 
 // The exact words shown next to the texting checkbox. Saved with each opt-in as the record of consent.
-export const SMS_CONSENT = "Text me setup help and tips from Fire Ground Board. Msg and data rates may apply. Reply STOP to opt out.";
+export const SMS_CONSENT = "Text me setup help, tips and plan reminders from Fire Ground Board. Msg and data rates may apply. Reply STOP to opt out.";
 export const STATUSES = ["Responding", "Staged", "IN", "OUT", "Rehab", "Standby", "MISSING"];
 export const STATUS_HELP = {
   Responding: "En route to the scene",

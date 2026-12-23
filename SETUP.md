@@ -32,7 +32,7 @@ In **Authentication > Providers > Email**:
 - Email OTP expiration: `600` seconds (10 minutes)
 - Email OTP length: `6`
 
-In **Authentication > Emails > SMTP Settings**: turn on custom SMTP. This is required, not optional. Supabase's built-in email only sends a few messages an hour, so people would stop getting codes. This project uses Google Workspace (smtp.gmail.com, port 465, hello@mkegroup.ca with an app password). Sender: `Fire Ground Board <hello@mkegroup.ca>`. Set up SPF and DKIM for mkegroup.ca as the provider tells you, or codes land in spam.
+In **Authentication > Emails > SMTP Settings**: turn on custom SMTP. This is required, not optional. Supabase's built-in email only sends a few messages an hour, so people would stop getting codes. Send from the Fire Ground Board domain, not mkegroup.ca: mkegroup.ca also sends cold email, and that drags sign-in codes into spam. This project uses Zoho: host `smtppro.zoho.com`, port `465`, username `team@firegroundboard.ca`, password a Zoho app password (Zoho Mail > Settings > Security > App passwords), sender email `team@firegroundboard.ca`, sender name `Fire Ground Board`. In Zoho Admin > Domains > firegroundboard.ca, SPF and DKIM must both show as verified, or codes land in spam. Then in **Authentication > Rate Limits**, set "Rate limit for sending emails" to at least 100 an hour.
 
 In **Authentication > Emails > Templates**, replace the **Magic Link** template (that's the one sign-in codes use) and the **Confirm signup** template with this. The code is what people type; the link is a backup:
 
@@ -47,7 +47,7 @@ Subject for both: `{{ .Token }} is your Fire Ground Board code`
 
 ### Security settings
 
-In **Authentication > Rate Limits**: emails sent `30` per hour, token verifications `30` per 5 minutes per IP. The defaults are fine if you're unsure.
+In **Authentication > Rate Limits**: emails sent `100` per hour, token verifications `30` per 5 minutes per IP. The defaults are fine if you're unsure.
 
 In **Authentication > Attack Protection**: turn on **Leaked password protection** (only matters for the App Store review login). Turn on **Captcha** later if you ever see sign-up spam; you won't need it at first.
 
@@ -403,13 +403,14 @@ Requires migration `20261114000000_seats.sql` (applied by the GitHub action).
 
 ## 18. Emails to chiefs, and call alerts on Android and computers
 
-**Emails.** Department owners get short emails from hello@mkegroup.ca: welcome with setup steps, trial ends in 3 days, trial ends tomorrow, trial ended, seat added, payment failed. Each goes out once. Replies land in your inbox.
+**Emails.** Department owners get short emails from team@firegroundboard.ca: welcome with setup steps, trial ends in 3 days, trial ends tomorrow, trial ended, seat added, payment failed. Each goes out once. Replies land in your inbox.
 
 Supabase > Edge Functions > Secrets:
-- `SMTP_USER` = `hello@mkegroup.ca`
-- `SMTP_PASS` = a Google app password for that mailbox (Google Account > Security > App passwords). Make a new one named "Fire Ground emails".
+- `SMTP_HOST` = `smtppro.zoho.com`
+- `SMTP_USER` = `team@firegroundboard.ca`
+- `SMTP_PASS` = a Zoho app password for that mailbox (the same one as the sign-in codes is fine)
 
-Optional: `SMTP_HOST` (default smtp.gmail.com), `SMTP_PORT` (default 465), `MAIL_FROM` (default `Fire Ground Board <hello@mkegroup.ca>`).
+Optional: `SMTP_PORT` (default 465), `MAIL_FROM` (default `Fire Ground Board <SMTP_USER>`).
 
 **Browser call alerts.** Android phones and computers can get the same new call, PAR, Missing, chat and seat alerts as the iPhone app, even with the page closed. People tap "Turn on call alerts" on the home screen or in Me. iPhone Safari can't, so iPhone users use the App Store app.
 

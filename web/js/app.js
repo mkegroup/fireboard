@@ -80,10 +80,11 @@ async function boot() {
   S.api.onAuth(async (event, session) => {
     if (event === "PASSWORD_RECOVERY") return renderNewPassword();
     if (event === "SIGNED_OUT") { stationOff?.(); stationOff = null; S.user = null; S.dept = null; S.me = null; return renderAuth("email"); }
+    if (event === "SIGNED_IN") clearPending();
     if (event === "SIGNED_IN" && session && !S.user) { S.user = session.user; await afterSignIn(); }
   });
   const session = await S.api.getSession();
-  if (!session) return renderAuth("email");
+  if (!session) return renderAuth(pendingCode() ? "code" : "email");
   S.user = session.user;
   await afterSignIn();
 
@@ -468,6 +469,32 @@ export { bindActions };
 // "password" mode is kept for App Store review and test accounts only.
 let authEmail = "";
 let resendAt = 0;
+let sentAt = 0;
+// Remember the email for 10 minutes, so switching to the mail app and back (which can reload the page) lands on the code box.
+const PENDING = "fgb_pending_code";
+function savePending(email) { try { localStorage.setItem(PENDING, JSON.stringify({ email, at: Date.now() })); } catch { /* private mode */ } }
+function clearPending() { try { localStorage.removeItem(PENDING); } catch { /* private mode */ } }
+function pendingCode() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING) || "null");
+    if (!p?.email || Date.now() - p.at > 10 * 60 * 1000) { clearPending(); return null; }
+    if (!authEmail) { authEmail = p.email; sentAt = p.at; resendAt = p.at + 60000; }
+    return p;
+  } catch { return null; }
+}
+// Common slips in the part after the @. Catching these saves a code going nowhere.
+const DOMAIN_FIX = { "gmial.com": "gmail.com", "gmai.com": "gmail.com", "gmal.com": "gmail.com", "gmail.co": "gmail.com", "gmail.cm": "gmail.com",
+  "gmail.ca": "gmail.com", "gmaill.com": "gmail.com", "gnail.com": "gmail.com", "gamil.com": "gmail.com", "gmail.con": "gmail.com",
+  "hotmial.com": "hotmail.com", "hotmai.com": "hotmail.com", "hotmail.co": "hotmail.com", "hotmail.con": "hotmail.com", "homail.com": "hotmail.com",
+  "yahoo.co": "yahoo.com", "yaho.com": "yahoo.com", "yahooo.com": "yahoo.com", "yahoo.con": "yahoo.com", "yahoo.ga": "yahoo.ca",
+  "outlok.com": "outlook.com", "outlook.co": "outlook.com", "outlook.con": "outlook.com", "iclod.com": "icloud.com", "icloud.co": "icloud.com",
+  "live.co": "live.com", "live.con": "live.com", "sympatico.com": "sympatico.ca", "bell.net.ca": "bell.net" };
+function emailTypo(email) {
+  const at = email.lastIndexOf("@");
+  const dom = email.slice(at + 1);
+  const fix = DOMAIN_FIX[dom] || (/\.(con|cmo|ocm|c0m)$/.test(dom) ? dom.replace(/\.[a-z0-9]+$/, ".com") : null);
+  return fix && fix !== dom ? email.slice(0, at + 1) + fix : null;
+}
 function renderAuth(mode = "email") {
   if (cleanup) { cleanup(); cleanup = null; }
   const P = CONFIG.PRICING;
@@ -485,7 +512,7 @@ function renderAuth(mode = "email") {
       <div class="auth-hero-in">
       ${logo("auth-logo")}
       <h1>${code ? "Check your email." : pendingJoinCode ? "You're invited." : "Know where every firefighter is."}</h1>
-      <p>${code ? `We sent a 6-digit code to <b class="text">${esc(authEmail)}</b>. It works for 10 minutes.`
+      <p>${code ? `We sent a 6-digit code to <b class="text">${esc(authEmail)}</b>. It comes from Fire Ground Board and works for 10 minutes.`
         : pendingJoinCode ? "Enter your email to join your department's board. No password needed."
         : "Live PAR accountability for volunteer and career fire departments."}</p>
       ${intro ? `<div class="auth-demo-cta">
@@ -512,7 +539,12 @@ function renderAuth(mode = "email") {
         <div class="error-text" id="auth-err" hidden></div>
         <button class="btn primary block" style="margin-top:14px" ${!HAS_BACKEND ? "disabled" : ""}>${code ? "Sign in" : pw ? "Sign in" : "Email me a sign-in code"}</button>
       </form>
-      ${code ? `<div class="auth-switch"><button data-act="resend" id="resend">Send a new code</button> &nbsp; <button data-mode="email">Use a different email</button></div>`
+      ${code ? `<div class="auth-switch"><button data-act="resend" id="resend">Send a new code</button> &nbsp; <button data-mode="email">Use a different email</button></div>
+        <div class="code-help" id="code-help" hidden>
+          <b>${t("No email yet?")}</b>
+          <p>${t("Check Spam, Junk or Promotions and search for Fire Ground Board. Work emails sometimes hold it for a few minutes, so a personal email like Gmail can be quicker.")}</p>
+          <p>${t("Still stuck? Email {e} and we'll get you in.", { e: `<a href="mailto:${esc(CONFIG.SUPPORT_EMAIL)}?subject=${encodeURIComponent("Sign-in code")}&body=${encodeURIComponent("My email is " + authEmail)}">${esc(CONFIG.SUPPORT_EMAIL)}</a>` })}</p>
+        </div>`
         : pw ? "" : `<p class="auth-new">New here? Same button. No password needed.</p>`}
       ${code ? "" : `<button class="btn block auth-demo" id="try-demo">Try the demo department</button>`}
       <div class="auth-fine">
@@ -524,7 +556,7 @@ function renderAuth(mode = "email") {
       </div>
     </div></div>
   </div>`;
-  root.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => renderAuth(b.dataset.mode)));
+  root.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.mode === "email") clearPending(); renderAuth(b.dataset.mode); }));
   root.querySelector("#try-demo")?.addEventListener("click", startDemo);
   root.querySelector("#hero-demo")?.addEventListener("click", () => { track("hero_demo", "tapped See it on a real call"); startDemo(); });
   root.querySelector("#hero-video")?.addEventListener("click", () => { track("hero_video", "watched the walkthrough video"); watchVideo(); });
@@ -544,20 +576,22 @@ function renderAuth(mode = "email") {
   const form = root.querySelector("#auth-form");
   if (starting) { form.scrollIntoView({ block: "center" }); form.querySelector('[name="email"]')?.focus(); }
   const resend = root.querySelector("#resend");
+  const helpBox = root.querySelector("#code-help");
   let timer = null;
   const tickResend = () => {
     if (!resend) return;
+    if (helpBox && Date.now() - sentAt > 30000) helpBox.hidden = false;
     const left = Math.ceil((resendAt - Date.now()) / 1000);
     resend.disabled = left > 0;
     resend.textContent = left > 0 ? `Send a new code (${left}s)` : "Send a new code";
-    if (left <= 0) clearInterval(timer);
+    if (left <= 0 && (!helpBox || !helpBox.hidden)) clearInterval(timer);
   };
   if (resend) {
     timer = setInterval(tickResend, 1000);
     tickResend();
     cleanup = () => clearInterval(timer);
     resend.addEventListener("click", async () => {
-      try { await S.api.sendCode(authEmail); resendAt = Date.now() + 60000; timer = setInterval(tickResend, 1000); tickResend(); toast("New code sent."); }
+      try { await S.api.sendCode(authEmail); resendAt = Date.now() + 60000; savePending(authEmail); track("code_resend", authEmail); clearInterval(timer); timer = setInterval(tickResend, 1000); tickResend(); toast("New code sent. Use the newest one."); }
       catch (e) { showErr(friendlyError(e)); }
     });
   }
@@ -570,12 +604,18 @@ function renderAuth(mode = "email") {
       const t = (f.token || "").replace(/\D/g, "");
       if (t.length < 6) return showErr("Enter the 6-digit code from the email.");
       btn.disabled = true;
-      try { await S.api.verifyCode(authEmail, t); } // onAuth SIGNED_IN takes it from here
+      try { await S.api.verifyCode(authEmail, t); clearPending(); } // onAuth SIGNED_IN takes it from here
       catch (e) { showErr(friendlyError(e)); btn.disabled = false; }
       return;
     }
-    const email = (f.email || "").toLowerCase();
+    const email = (f.email || "").toLowerCase().trim().replace(/\s+/g, "");
     if (!/^\S+@\S+\.\S+$/.test(email)) return showErr("Enter a valid email.");
+    const typo = !pw && emailTypo(email);
+    if (typo && form.dataset.typo !== email) {
+      form.dataset.typo = email;
+      form.querySelector('[name="email"]').value = typo;
+      return showErr(t("Did you mean {e}? We fixed it. Tap the button again to send.", { e: typo }));
+    }
     btn.disabled = true;
     try {
       if (pw) await S.api.signIn(email, f.password);
@@ -583,7 +623,9 @@ function renderAuth(mode = "email") {
         await S.api.sendCode(email);
         track("email", email);
         authEmail = email;
-        resendAt = Date.now() + 60000;
+        sentAt = Date.now();
+        resendAt = sentAt + 60000;
+        savePending(email);
         renderAuth("code");
         return;
       }

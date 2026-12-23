@@ -245,6 +245,10 @@ button.row:active, a.row:active { background: var(--raise); }
 .auth-fine .sep { margin: 0 6px; color: var(--line); }
 .auth-price-line { color: var(--muted); font-size: 14px; }
 .auth-price-line b { color: var(--text); font: 800 17px/1 var(--head); letter-spacing: 0.3px; }
+.code-help { margin-top: 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.code-help b { color: var(--text); display: block; margin-bottom: 4px; }
+.code-help p + p { margin-top: 8px; }
+.code-help a { color: var(--text); text-decoration: underline; }
 .auth-switch { margin-top: 18px; text-align: center; color: var(--muted); font-size: 15px; }
 .auth-switch button { color: var(--text); text-decoration: underline; font-weight: 600; }
 .divider { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: 14px; margin: 22px 0; }

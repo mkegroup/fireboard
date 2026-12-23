@@ -66,7 +66,7 @@ const EN = {
     ]],
   ],
   printable: "Print this",
-  help: "Questions? Email hello@mkegroup.ca",
+  help: "Questions? Email team@firegroundboard.ca",
 };
 
 const FR = {
@@ -128,7 +128,7 @@ const FR = {
     ]],
   ],
   printable: "Imprimer",
-  help: "Des questions? Écrivez à hello@mkegroup.ca",
+  help: "Des questions? Écrivez à team@firegroundboard.ca",
 };
 
 
@@ -191,7 +191,7 @@ const ES = {
     ]],
   ],
   printable: "Imprimir",
-  help: "¿Preguntas? Escriba a hello@mkegroup.ca",
+  help: "¿Preguntas? Escriba a team@firegroundboard.ca",
 };
 
 export function guideView(root) {

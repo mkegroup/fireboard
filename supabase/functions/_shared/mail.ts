@@ -1,8 +1,9 @@
 // Email from Fire Ground Board to department owners, sent through your own
-// mailbox (Google Workspace by default) over SMTP.
+// mailbox over SMTP (Zoho for this project, Google Workspace works too).
 // Secrets (Supabase > Edge Functions > Secrets):
-//   SMTP_USER   hello@mkegroup.ca
-//   SMTP_PASS   a Google app password for that mailbox
+//   SMTP_HOST   smtppro.zoho.com
+//   SMTP_USER   team@firegroundboard.ca
+//   SMTP_PASS   an app password for that mailbox
 // Optional: SMTP_HOST (smtp.gmail.com), SMTP_PORT (465), MAIL_FROM.
 import nodemailer from "npm:nodemailer@6.9.16";
 
