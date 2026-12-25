@@ -209,7 +209,7 @@ export function setupView(root, mode) {
       return `<div class="h2" style="font-size:28px">Turn on call alerts</div>
       <p class="muted" style="margin:6px 0 16px">${crew ? "Your phone sounds when a call starts, when command calls a PAR, and if someone is marked Missing. Even with the app closed." : "Get buzzed for new calls, PAR checks and Missing firefighters, even with the app closed. Your crew gets the same prompt when they join."}</p>
       <div class="panel" style="text-align:center;padding:24px">
-        ${ok ? `<div class="h3">${icon("check")} Alerts are on for this device</div>`
+        ${ok ? `<div class="h3 alerts-on">${icon("check")}<span>Alerts are on for this device</span></div>`
           : can ? `<button class="btn primary" data-act="alerts">${icon("alert", "sm")} Turn on alerts</button>`
           : `<p class="muted">${IS_NATIVE ? "Turn them on in iPhone Settings, Fire Ground, Notifications." : "This browser can't show alerts. Get the iPhone app, or use Chrome on Android or a computer."}</p>
              ${IS_NATIVE ? "" : `<a class="btn" href="${esc(CONFIG.APP_STORE_URL || "https://apps.apple.com/app/fire-ground-board/id6833654518")}" target="_blank" rel="noopener">Get the iPhone app</a>`}`}
