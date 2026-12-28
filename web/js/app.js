@@ -558,7 +558,7 @@ function renderAuth(mode = "email") {
           <p>${t("Check Spam, Junk or Promotions and search for Fire Ground Board. Work emails sometimes hold it for a few minutes, so a personal email like Gmail can be quicker.")}</p>
           <p>${t("Still stuck? Email {e} and we'll get you in.", { e: `<a href="mailto:${esc(CONFIG.SUPPORT_EMAIL)}?subject=${encodeURIComponent("Sign-in code")}&body=${encodeURIComponent("My email is " + authEmail)}">${esc(CONFIG.SUPPORT_EMAIL)}</a>` })}</p>
         </div>`
-        : pw ? "" : `<p class="auth-new">New here? Same button. No password needed.</p>`}
+        : pw ? "" : `<p class="auth-new">New here? Same button. No password needed.</p>${peekBuy() ? `<p class="auth-new"><b class="text">${esc(t("Once your department is set up, we'll take you to checkout for the plan you picked."))}</b></p>` : ""}`}
       ${code ? "" : `<button class="btn block auth-demo" id="try-demo">Try the demo department</button>`}
       <div class="auth-fine">
         ${intro ? priceLine : ""}

@@ -179,6 +179,7 @@ export default {
   "This is the demo, so there's no department to bill yet. Set up yours in about 2 minutes and we'll bring you straight back to checkout.": "Ceci est la démo, il n'y a donc pas encore de service à facturer. Créez le vôtre en environ 2 minutes et on vous ramène directement au paiement.",
   "yearly, paid by invoice": "annuel, payé sur facture",
   "@Your {n}-day free trial still applies. Nothing is charged until it ends.": "Votre essai gratuit de {n} jours s'applique quand même. Rien n'est facturé avant la fin.",
+  "Once your department is set up, we'll take you to checkout for the plan you picked.": "Une fois votre service créé, on vous amène au paiement pour le forfait choisi.",
   "Set up my department": "Créer mon service",
   "Taking you to secure checkout for the plan you picked.": "On vous amène au paiement sécurisé pour le forfait choisi.",
   "No email yet?": "Toujours pas de courriel?",

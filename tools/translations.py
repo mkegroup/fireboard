@@ -194,6 +194,7 @@ ROWS = [
 ("This is the demo, so there's no department to bill yet. Set up yours in about 2 minutes and we'll bring you straight back to checkout.", "Ceci est la démo, il n'y a donc pas encore de service à facturer. Créez le vôtre en environ 2 minutes et on vous ramène directement au paiement.", "Esta es la demostración, así que todavía no hay un departamento para facturar. Cree el suyo en unos 2 minutos y lo llevamos directo al pago."),
 ("yearly, paid by invoice", "annuel, payé sur facture", "anual, pagado por factura"),
 ("@Your {n}-day free trial still applies. Nothing is charged until it ends.", "Votre essai gratuit de {n} jours s'applique quand même. Rien n'est facturé avant la fin.", "Su prueba gratuita de {n} días sigue aplicando. No se cobra nada hasta que termine."),
+("Once your department is set up, we'll take you to checkout for the plan you picked.", "Une fois votre service créé, on vous amène au paiement pour le forfait choisi.", "Cuando su departamento esté listo, lo llevamos al pago del plan que eligió."),
 ("Set up my department", "Créer mon service", "Crear mi departamento"),
 ("Taking you to secure checkout for the plan you picked.", "On vous amène au paiement sécurisé pour le forfait choisi.", "Lo llevamos al pago seguro del plan que eligió."),
 ("No email yet?", "Toujours pas de courriel?", "¿Aún no llega el correo?"),
