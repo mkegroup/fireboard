@@ -150,6 +150,18 @@ function watchVideo() {
 }
 
 // start: they want to sign up, so the email box is ready when the sign-in page loads.
+// A plan picked in the demo. Kept for a day so the person can set up their department and land back on checkout.
+const BUY = "fgb_buy";
+function saveBuy(plan, seats) { try { localStorage.setItem(BUY, JSON.stringify({ plan, seats, at: Date.now() })); } catch { /* private mode */ } }
+function peekBuy() {
+  try {
+    const b = JSON.parse(localStorage.getItem(BUY) || "null");
+    if (!b || Date.now() - b.at > 24 * 3600 * 1000) { localStorage.removeItem(BUY); return null; }
+    return b;
+  } catch { return null; }
+}
+function takeBuy() { const b = peekBuy(); try { localStorage.removeItem(BUY); } catch { /* private mode */ } return b; }
+
 function exitDemo(start = false) {
   sessionStorage.removeItem("fgb_demo");
   if (start) { try { sessionStorage.setItem("fgb_start", "1"); } catch { /* private mode */ } }
@@ -311,6 +323,7 @@ function route() {
   else if (h.startsWith("#/guide")) cleanup = guideView(root);
   else if (h.startsWith("#/setup")) cleanup = setupView(root, "chief");
   else if (h.startsWith("#/welcome")) cleanup = setupView(root, "crew");
+  else if (!S.api.isDemo && !IS_NATIVE && isOwner() && peekBuy()) { location.replace("#/plan"); return; }
   else if (setupPending()) { location.replace("#/setup"); return; }
   else cleanup = homeView();
 }
@@ -818,7 +831,7 @@ async function renderOnboarding(code = "") {
     await afterSignIn();
     await saveSource({ phone: f.mobile || undefined });
     if (f.sms) { await S.api.setSmsOptin(deptId, digits, true, SMS_CONSENT, "signup").catch(() => {}); track("sms_optin", "ticked texting at sign-up"); }
-    go("#/setup");
+    go(!IS_NATIVE && peekBuy() ? "#/plan" : "#/setup");
   });
 }
 
@@ -1770,17 +1783,48 @@ function planView() {
     });
   }
 
+  // In the demo there's no real department to bill, so buying starts their own department and comes back here.
+  function demoBuySheet(plan) {
+    const P = CONFIG.PRICING;
+    const size = planBySize(pick) || planForPeople(1);
+    const what = plan === "invoice" ? t("yearly, paid by invoice") : plan === "annual" ? t("{x} a year", { x: money(size.year) }) : t("{x} a month", { x: money(size.month) });
+    openSheet({
+      title: "Get this plan for your department",
+      body: `<p class="muted" style="margin-bottom:10px">${esc(t("This is the demo, so there's no department to bill yet. Set up yours in about 2 minutes and we'll bring you straight back to checkout."))}</p>
+        <div class="panel" style="margin-bottom:10px"><b>${esc(t(size.name))}</b> · ${esc(t("Up to {n} people", { n: size.max }))}<br><span class="muted small">${esc(what)}</span></div>
+        <p class="muted small">${esc(t("Your {n}-day free trial still applies. Nothing is charged until it ends.", { n: P.trialDays }))}</p>`,
+      submitLabel: "Set up my department",
+      onSubmit: async () => {
+        saveBuy(plan, size.max);
+        track("demo_buy", `picked ${plan}, up to ${size.max} people, in the demo`);
+        exitDemo(true);
+      },
+    });
+  }
+
+  // Came back from the demo with a plan picked: go straight to it.
+  const buy = !S.api.isDemo && isOwner() ? takeBuy() : null;
+  if (buy) {
+    pick = buy.seats;
+    setTimeout(() => {
+      if (!alive) return;
+      if (buy.plan === "invoice") { invoiceSheet(); return; }
+      const btn = root.querySelector(`[data-act="checkout"][data-plan="${buy.plan}"]`);
+      if (btn) { toast(t("Taking you to secure checkout for the plan you picked.")); btn.click(); }
+    }, 900);
+  }
+
   const off = bindActions(root, {
     quote: () => quoteSheet(),
     checkout: async (b) => {
-      if (S.api.isDemo) return toast("Payments are turned off in the demo.");
+      if (S.api.isDemo) return demoBuySheet(b.dataset.plan);
       b.disabled = true;
       const label = b.textContent;
       b.textContent = "Opening secure checkout...";
       try { const { url } = await S.api.billing("checkout", S.dept.id, { plan: b.dataset.plan, seats: pick }); location.href = url; }
       catch (e) { toast(friendlyError(e), true); b.disabled = false; b.textContent = label; }
     },
-    invoice: () => (S.api.isDemo ? toast("Payments are turned off in the demo.") : invoiceSheet()),
+    invoice: () => (S.api.isDemo ? demoBuySheet("invoice") : invoiceSheet()),
     "size-set": (b) => { pick = Number(b.dataset.n); paint().catch(() => {}); },
     seats: () => seatsSheet(),
     portal: async (b) => {
