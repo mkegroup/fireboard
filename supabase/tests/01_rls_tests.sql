@@ -575,4 +575,12 @@ set role authenticated;
 select t_fail($$select public.phone_respond('+16135550199', 'respond')$$, 'permission denied');
 reset role;
 
+-- One cell number per person in a department.
+reset role;
+select t_fail($$insert into public.members(dept_id, name, phone) values ((select v::uuid from ids where k='deptA'), 'Twin Pager', '613.555.0199')$$, 'already on the roster');
+insert into public.members(dept_id, name, phone) values ((select v::uuid from ids where k='deptB'), 'Other Dept Pat', '6135550199');
+select t_eq((select count(*) from public.members where name = 'Other Dept Pat')::int, 1, 'same cell fine in another department');
+update public.members set name = 'Pat Pager Renamed' where name = 'Pat Pager';
+select t_eq((select count(*) from public.members where name = 'Pat Pager Renamed')::int, 1, 'editing other fields still works');
+
 \echo ALL_TESTS_PASSED
