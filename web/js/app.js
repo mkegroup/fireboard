@@ -2032,42 +2032,35 @@ function meView() {
 
       <section class="section first-desk">
         <div class="section-head"><div class="h2">Alerts and sound</div></div>
-        <div class="panel">
-          ${IS_NATIVE || (webOk() && !S.api.isDemo) ? `<div class="label">Call alerts${IS_NATIVE ? "" : " on this device"}</div><div id="push-row" class="muted small">Checking...</div>
-          <label class="check" style="margin-top:8px"><input type="checkbox" data-chat-alerts ${S.me?.chat_alerts !== false ? "checked" : ""}> Chat alerts for station chat and your incidents</label>
-          <p class="hint">You always get an alert when someone @mentions you.</p>
-          <div class="label" style="margin-top:16px">Alarm</div>` : `<div class="label">Alarm</div>`}
-          <label class="check"><input type="checkbox" data-sound ${soundOn() ? "checked" : ""}> Sound an alarm for PAR and Missing</label>
-          <button class="btn sm" data-act="test-sound">Test the alarm</button>
-          <p class="hint">${IS_NATIVE ? "The alarm plays while the app is open. Call alerts reach you when it's closed." : "Keep your ringer on. Phones only play sound while the app is open."}</p>
+        <div class="panel set-list">
+          ${IS_NATIVE || (webOk() && !S.api.isDemo) ? `<div class="set-row"><div class="set-txt"><div class="set-t">Call alerts${IS_NATIVE ? "" : " on this device"}</div><div class="set-m">New calls, PAR checks and Missing</div></div><div class="set-ctl" id="push-row"><span class="muted small">Checking...</span></div></div>
+          <label class="set-row"><div class="set-txt"><div class="set-t">Chat alerts</div><div class="set-m">Station chat and your incidents. @mentions always alert you.</div></div><div class="set-ctl"><input type="checkbox" class="switch" data-chat-alerts ${S.me?.chat_alerts !== false ? "checked" : ""}></div></label>` : ""}
+          <label class="set-row"><div class="set-txt"><div class="set-t">PAR and Missing alarm</div><div class="set-m">${IS_NATIVE ? "Plays while the app is open." : "Plays while the app is open. Keep your ringer on."}</div></div><div class="set-ctl"><input type="checkbox" class="switch" data-sound ${soundOn() ? "checked" : ""}></div></label>
+          <div class="set-row"><div class="set-txt"><div class="set-t">Test the alarm</div><div class="set-m">Plays it once so you know what it sounds like</div></div><div class="set-ctl"><button class="btn sm" data-act="test-sound">Test</button></div></div>
         </div>
       </section>
 
       <section class="section">
         <div class="section-head"><div class="h2">Screen and language</div></div>
-        <div class="panel">
-          <div class="label">Screen</div>
-          <div class="segment" role="radiogroup" aria-label="Screen">
+        <div class="panel set-list">
+          <div class="set-row"><div class="set-txt"><div class="set-t">Screen</div><div class="set-m">Sunlight is easier to read outside</div></div>
+            <div class="set-ctl"><div class="segment" role="radiogroup" aria-label="Screen">
             ${[["dark", "Night"], ["sun", "Sunlight"], ["auto", "Match phone"]].map(([k, l]) => `<button data-act="theme" data-k="${k}" role="radio" aria-checked="${getTheme() === k}" class="${getTheme() === k ? "on" : ""}">${l}</button>`).join("")}
-          </div>
-          <p class="hint">Sunlight is easier to read outside in daylight.</p>
-          <div class="label" style="margin-top:16px">Language</div>
-          <div class="segment" role="radiogroup" aria-label="Language" data-notr>
+            </div></div></div>
+          <div class="set-row"><div class="set-txt"><div class="set-t">Language</div><div class="set-m">Call alerts use it too</div></div>
+            <div class="set-ctl"><div class="segment" role="radiogroup" aria-label="Language" data-notr>
             ${LANGS.map(([k, l]) => `<button data-act="lang" data-k="${k}" role="radio" lang="${k}" aria-checked="${getLang() === k}" class="${getLang() === k ? "on" : ""}">${l}</button>`).join("")}
-          </div>
-          <p class="hint">Call alerts on your phone use this language too.</p>
+            </div></div></div>
         </div>
       </section>
 
       ${S.api.isDemo ? "" : `<section class="section">
         <div class="section-head"><div class="h2">Sign-in and security</div></div>
-        <div class="panel">
-          <div class="label">Two-step sign-in ${S.mfaOn ? '<span class="pill ok">On</span>' : '<span class="pill">Off</span>'}</div>
-          <p class="small" style="margin-bottom:10px">${S.mfaOn ? "Signing in takes your email code and a code from your authenticator app." : "Add a code from an authenticator app on top of your email code. Recommended for chiefs and officers."}</p>
-          <button class="btn ${S.mfaOn ? "quiet" : "primary"} block" data-act="${S.mfaOn ? "mfa-off" : "mfa-on"}">${S.mfaOn ? "Turn off two-step sign-in" : "Turn on two-step sign-in"}</button>
-        </div>
-        <div class="list" style="margin-top:12px">
-          <button class="row" data-act="signout-all"><div class="grow"><div class="title">Sign out on all my devices</div><div class="meta">Use this if you lost a phone or signed in somewhere shared</div></div><span class="chev">${icon("chev", "sm")}</span></button>
+        <div class="panel set-list">
+          <div class="set-row"><div class="set-txt"><div class="set-t">Two-step sign-in ${S.mfaOn ? '<span class="pill ok">On</span>' : '<span class="pill">Off</span>'}</div><div class="set-m">${S.mfaOn ? "Signing in takes your email code and a code from your authenticator app." : "Adds a code from an authenticator app. Recommended for chiefs and officers."}</div></div>
+            <div class="set-ctl"><button class="btn sm ${S.mfaOn ? "" : "primary"}" data-act="${S.mfaOn ? "mfa-off" : "mfa-on"}">${S.mfaOn ? "Turn off" : "Turn on"}</button></div></div>
+          <div class="set-row"><div class="set-txt"><div class="set-t">Sign out everywhere</div><div class="set-m">Lost a phone or signed in somewhere shared</div></div>
+            <div class="set-ctl"><button class="btn sm" data-act="signout-all">Sign out all</button></div></div>
         </div>
       </section>`}
 
@@ -2091,10 +2084,14 @@ function meView() {
         </div>
       </section>
 
-      <section class="section stack" style="margin-bottom:12px">
+      <section class="section" style="margin-bottom:12px">
         <div class="section-head"><div class="h2">Account</div></div>
-        <button class="btn block" data-act="signout">${S.api.isDemo ? "Exit demo" : "Sign out"}</button>
-        ${S.api.isDemo ? "" : `<button class="btn danger quiet block" data-act="delete">Delete my account</button>`}
+        <div class="panel set-list">
+          <div class="set-row"><div class="set-txt"><div class="set-t">${S.api.isDemo ? "Leave the demo" : "Sign out"}</div><div class="set-m">${S.api.isDemo ? "Nothing here is saved" : esc(S.user.email || "")}</div></div>
+            <div class="set-ctl"><button class="btn sm" data-act="signout">${S.api.isDemo ? "Exit demo" : "Sign out"}</button></div></div>
+          ${S.api.isDemo ? "" : `<div class="set-row"><div class="set-txt"><div class="set-t">Delete my account</div><div class="set-m">Removes you from every department. Can't be undone.</div></div>
+            <div class="set-ctl"><button class="btn sm danger" data-act="delete">Delete</button></div></div>`}
+        </div>
       </section>
       </div>
       </div>
@@ -2136,10 +2133,10 @@ function meView() {
   if (pushRow) {
     const show = async () => {
       const st = await pushState();
-      pushRow.innerHTML = st === "on" ? `${icon("check", "sm")} On. You'll get new calls, PAR checks and Missing alerts.`
-        : st === "ask" ? `<button class="btn sm primary" data-act="alerts-on">Turn on call alerts</button>`
-        : st === "off" ? (IS_NATIVE ? `Off. <button class="btn sm" data-act="alerts-on">Open Settings</button>` : "Blocked by this browser. Allow notifications for this site in the browser's settings, then reload.")
-        : "Not available on this device.";
+      pushRow.innerHTML = st === "on" ? `<span class="pill ok">On</span>`
+        : st === "ask" ? `<button class="btn sm primary" data-act="alerts-on">Turn on</button>`
+        : st === "off" ? (IS_NATIVE ? `<button class="btn sm" data-act="alerts-on">Open Settings</button>` : `<span class="muted small" style="max-width:200px;text-align:right">Blocked. Allow notifications for this site in browser settings.</span>`)
+        : `<span class="muted small">Not on this device</span>`;
     };
     show();
     pushRow.addEventListener("click", async (e) => {
