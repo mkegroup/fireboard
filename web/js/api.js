@@ -505,6 +505,30 @@ export function createApi() {
       mustRows(await sb.from("equipment").delete().eq("id", id).select("id"));
     },
 
+    // ---------------- crew text invites ----------------
+    /** Texts a personal join link to roster people without the app. No ids = everyone with a cell number. */
+    async inviteCrew(deptId, memberIds = null) {
+      if (navigator.onLine === false) throw new Error("No connection");
+      const { data, error } = await sb.functions.invoke("crew-invite", { body: { dept_id: deptId, member_ids: memberIds || undefined } });
+      if (error) throw new Error(await fnError(error));
+      return data;
+    },
+    /** When each roster person was last texted an invite (officers only). */
+    async inviteStatus(deptId) {
+      const { data, error } = await sb.rpc("invite_status", { p_dept: deptId });
+      if (error) return [];
+      return data || [];
+    },
+    async invitePreview(token) {
+      const { data } = await sb.rpc("invite_link_preview", { p_token: token });
+      return data || null;
+    },
+    async claimInvite(token) {
+      const { data, error } = await sb.rpc("claim_invite", { p_token: token });
+      if (error) throw error;
+      return data || null;
+    },
+
     // ---------------- billing ----------------
     async billing(action, deptId, extra = {}) {
       if (navigator.onLine === false) throw new Error("No connection");

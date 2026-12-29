@@ -28,3 +28,7 @@ verify_jwt = false
 
 [functions.calendar]
 verify_jwt = false
+
+# Officers call this with their session to text invites to the crew.
+[functions.crew-invite]
+verify_jwt = true

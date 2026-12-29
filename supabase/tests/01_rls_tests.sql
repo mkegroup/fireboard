@@ -533,4 +533,26 @@ set role authenticated;
 select t_fail($$select public.join_department((select v from ids where k='codeAp'),'Stranger Danger','Firefighter')$$, 'removed from this department');
 reset role;
 
+-- Text invites: a roster person claims their own entry with the link, skipping approval.
+reset role;
+insert into auth.users(id, email) values ('00000000-0000-0000-0000-0000000000a5', 'ap5@x.io'), ('00000000-0000-0000-0000-0000000000a6', 'ap6@x.io');
+insert into public.members(dept_id, name, phone) values ((select v::uuid from ids where k='deptAp'), 'Rita Roster', '6135550100');
+insert into public.member_invites(member_id, dept_id, token)
+  select id, dept_id, 'tok-rita-123456' from public.members where name = 'Rita Roster';
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a5',false);
+set role authenticated;
+select t_fail($$select * from public.member_invites$$, 'permission denied');
+select t_eq((public.invite_link_preview('tok-rita-123456')->>'name'), 'Rita Roster', 'invite preview names the person');
+select t_eq(public.claim_invite('nope'), null::uuid, 'wrong invite token');
+select t_eq(public.claim_invite('tok-rita-123456'), (select v::uuid from ids where k='deptAp'), 'invite claimed');
+reset role;
+select t_eq((select user_id::text from public.members where name = 'Rita Roster'), '00000000-0000-0000-0000-0000000000a5', 'roster row now has the user');
+select t_eq((select active from public.members where name = 'Rita Roster'), true, 'claimed without approval');
+select t_eq((select count(*) from public.member_invites where token = 'tok-rita-123456')::int, 0, 'token used up');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a6',false);
+set role authenticated;
+select t_eq(public.claim_invite('tok-rita-123456'), null::uuid, 'used token does nothing for someone else');
+select t_fail($$select * from public.invite_status((select v::uuid from ids where k='deptAp'))$$, 'not allowed');
+reset role;
+
 \echo ALL_TESTS_PASSED

@@ -13,6 +13,7 @@ export function recordsView(root, tab) {
   let data = { members: [], training: [], attendance: [], equipment: [] };
   let q = "";
   let eqFilter = "all";
+  let invites = new Map(); // member id -> when they were last texted an invite
 
   async function load() {
     const [members, training, attendance, equipment] = await Promise.all([
@@ -24,6 +25,12 @@ export function recordsView(root, tab) {
     if (!alive) return;
     data = { members, training, attendance, equipment };
     paint();
+    if (canEdit() && !S.api.isDemo && S.api.inviteStatus) {
+      const st = await S.api.inviteStatus(S.dept.id).catch(() => []);
+      if (!alive) return;
+      invites = new Map(st.map((x) => [x.member_id, x]));
+      if (tab === "roster") paint();
+    }
   }
 
   function paint() {
@@ -67,16 +74,31 @@ export function recordsView(root, tab) {
     return `${expired ? `<span class="pill bad">${expired} expired</span>` : ""}${soon ? `<span class="pill warn">${soon} expiring</span>` : ""}`;
   }
 
+  const cell = (p) => /^[2-9]\d{2}[2-9]\d{6}$/.test(String(p || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""));
+  const fresh = (m) => { const i = invites.get(m.id); return i?.sent_at && Date.now() - new Date(i.sent_at).getTime() < 24 * 3600 * 1000; };
+  function inviteBanner() {
+    if (!canEdit()) return "";
+    const noApp = data.members.filter((m) => !m.user_id && m.active !== false);
+    if (!noApp.length) return "";
+    const ready = noApp.filter((m) => cell(m.phone) && !fresh(m) && (invites.get(m.id)?.sent_count || 0) < 3);
+    const texted = noApp.filter((m) => invites.get(m.id)?.sent_at).length;
+    return `<div class="banner invite-banner" style="margin:12px 0 0">${icon("send")}
+      <div class="grow"><b>${noApp.length === 1 ? "1 person on the roster doesn't have the app yet." : `${noApp.length} people on the roster don't have the app yet.`}</b><br>
+      <span class="muted small">${ready.length ? "We'll text each of them a personal link. They tap it, sign in and they're on the board." : texted ? `${texted} texted already. Add cell numbers for the rest, or share the department code.` : "Add their cell numbers to text them a personal join link."}</span></div>
+      ${ready.length ? `<button class="btn sm primary" data-act="invite-all">${ready.length === 1 ? "Text 1 invite" : `Text ${ready.length} invites`}</button>` : ""}
+    </div>`;
+  }
+
   function rosterHtml() {
     const list = data.members.filter((m) => !q || m.name.toLowerCase().includes(q.toLowerCase()));
-    return `
+    return `${inviteBanner()}
       <input class="input" data-search placeholder="Search ${data.members.length} people" value="${esc(q)}" style="margin:12px 0" autocomplete="off">
       ${list.length ? `<div class="list">${list.map((m) => `
         <button class="row" data-act="member" data-id="${m.id}">
           <div class="avatar" style="background:${colorFor(m.name)}">${esc(initials(m.name))}</div>
           <div class="grow">
             <div class="title">${esc(m.name)}</div>
-            <div class="meta">${esc([m.rank, m.crew, m.call_sign].filter(Boolean).join(", "))}${m.user_id ? "" : ", no app"}${isAway(m) ? ` · <span class="away">${esc(m.away_until ? `Away until ${dateLabel(m.away_until + "T12:00:00")}` : "Away")}</span>` : ""}</div>
+            <div class="meta">${esc([m.rank, m.crew, m.call_sign].filter(Boolean).join(", "))}${m.user_id ? "" : invites.get(m.id)?.sent_at ? `, invite texted ${esc(dateLabel(invites.get(m.id).sent_at))}` : ", no app"}${isAway(m) ? ` · <span class="away">${esc(m.away_until ? `Away until ${dateLabel(m.away_until + "T12:00:00")}` : "Away")}</span>` : ""}</div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
             <span class="faint small">${hoursFor(m.id)}h training</span>
@@ -295,6 +317,19 @@ export function recordsView(root, tab) {
     session: (b) => sessionSheet(data.training.find((t) => t.id === b.dataset.id)),
     item: (b) => equipmentForm(data.equipment.find((e) => e.id === b.dataset.id)),
     eqf: (b) => { eqFilter = b.dataset.f; paint(); },
+    "invite-all": async (b) => {
+      if (S.api.isDemo) return toast("Texting is turned off in the demo.");
+      b.disabled = true; b.textContent = "Sending...";
+      try {
+        const r = await S.api.inviteCrew(S.dept.id);
+        if (r.not_set_up) toast("Texting isn't set up yet. We're on it.", true);
+        else {
+          const extra = [r.bad_number ? `${r.bad_number} number${r.bad_number === 1 ? "" : "s"} didn't look like a cell` : "", r.opted_out ? `${r.opted_out} opted out of texts` : ""].filter(Boolean).join(", ");
+          toast(`${r.sent === 1 ? "1 invite sent" : `${r.sent} invites sent`}.${extra ? ` ${extra}.` : ""} They show up on the board once they sign in.`);
+        }
+      } catch (e) { toast(friendlyError(e), true); }
+      await load();
+    },
   });
   const unsub = S.api.subscribeDepartment(S.dept.id, (table) => { if (table !== "incidents") load().catch(() => {}); });
 
@@ -312,10 +347,10 @@ function addPersonForm(onDone) {
         <button type="button" data-spreadsheet>Spreadsheet</button>
       </div>
       <form data-one novalidate>
-        <p class="muted small" style="margin-bottom:14px">For people who don't use the app. Anyone with the app joins with your invite code instead.</p>
+        <p class="muted small" style="margin-bottom:14px">Add anyone on your department. With a cell number, you can text them a link to join the app from the roster.</p>
         ${field("Name", input("name", "", 'placeholder="First and last name"'))}
         <div class="grid2">${field("Rank", select("rank", RANKS, "Firefighter"))}${field("Crew", select("crew", ["", ...CREWS], ""))}</div>
-        ${field("Phone", input("phone", "", 'type="tel"'))}
+        ${field("Cell", input("phone", "", 'type="tel" inputmode="tel" placeholder="613-555-0142"'), "Used to text them an invite. Optional.")}
         <div class="error-text" data-err1 hidden></div>
         <button class="btn primary block" style="margin-top:16px">Add to roster</button>
       </form>
@@ -425,12 +460,29 @@ export async function openMemberProfile(memberId, onChange, cache) {
       ${sessions.length ? `<div class="section"><div class="h3" style="margin-bottom:8px">Training history</div><div class="list">${sessions.slice(0, 20).map((t) => `<div class="row" style="min-height:48px"><div class="grow"><div class="title" style="font-size:16px">${esc(t.title)}</div><div class="meta">${dateLabel(t.session_date + "T12:00:00")}${t.hours ? `, ${Number(t.hours)}h` : ""}</div></div></div>`).join("")}</div></div>` : ""}
       <div class="btn-row section">
         ${editable ? `<button type="button" class="btn primary" data-edit>Edit</button>` : ""}
+        ${isOfficer() && !m.user_id && hasAccess() && m.phone && !S.api.isDemo ? `<button type="button" class="btn" data-invite>${icon("send", "sm")} Text an invite</button>` : ""}
         ${isOfficer() && !m.user_id && hasAccess() ? `<button type="button" class="btn danger" data-del>Remove</button>` : ""}
       </div>`,
   });
 
   el.addEventListener("click", async (e) => {
     if (e.target.closest("[data-edit]")) { close(); editProfile(m, medical, private_, onChange); }
+    const inv = e.target.closest("[data-invite]");
+    if (inv) {
+      inv.disabled = true;
+      try {
+        const r = await S.api.inviteCrew(S.dept.id, [m.id]);
+        if (r.sent) toast(`Invite texted to ${m.name}.`);
+        else if (r.not_set_up) toast("Texting isn't set up yet. We're on it.", true);
+        else if (r.skipped_recent) toast(`${m.name} was texted in the last day. Give it a bit.`, true);
+        else if (r.skipped_limit) toast(`${m.name} has had 3 invites. Share the department code with them instead.`, true);
+        else if (r.opted_out) toast(`${m.name} opted out of texts.`, true);
+        else if (r.bad_number) toast("That number doesn't look like a cell. Check it and try again.", true);
+        else toast("Couldn't send that one. Try again in a minute.", true);
+        await onChange?.();
+      } catch (ex) { toast(friendlyError(ex), true); }
+      inv.disabled = false;
+    }
     if (e.target.closest("[data-del]")) {
       close();
       if (await confirmSheet({ title: `Remove ${m.name}?`, message: "They come off the roster. Past incidents and training records keep their name.", confirmLabel: "Remove", danger: true })) {

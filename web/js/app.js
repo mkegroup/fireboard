@@ -59,6 +59,8 @@ async function boot() {
   const joinMatch = location.hash.match(/^#\/join\/([A-Za-z0-9]{4,10})/);
   if (joinMatch) pendingJoinCode = joinMatch[1].toUpperCase();
   if (params.get("join")) pendingJoinCode = params.get("join").toUpperCase();
+  // A personal invite link texted by an officer (?invite=TOKEN). Kept until the person signs in.
+  if (/^[a-z0-9]{8,32}$/.test(params.get("invite") || "")) { try { localStorage.setItem("fgb_invite", params.get("invite")); } catch { /* private mode */ } track("invite_link", "opened a text invite"); }
   // Referral links (?ref=CODE) are kept until a department is made with them.
   // Kept under its own key: fgb_ref belongs to email tracking (track.js).
   if (/^[A-Za-z0-9]{6,10}$/.test(params.get("ref") || "")) { try { localStorage.setItem("fgb_referral", params.get("ref").toUpperCase()); } catch { /* private mode */ } track("ref", params.get("ref")); }
@@ -175,6 +177,19 @@ async function afterSignIn() {
   } catch (e) {
     root.innerHTML = `<div class="wrap empty" style="padding-top:80px"><div class="h3">Could not load your department</div><p>${esc(friendlyError(e))}</p><button class="btn" data-reload>Try again</button></div>`;
     return;
+  }
+  const invite = (() => { try { return localStorage.getItem("fgb_invite"); } catch { return null; } })();
+  if (invite && !S.api.isDemo) {
+    try { localStorage.removeItem("fgb_invite"); } catch { /* private mode */ }
+    const deptId = await S.api.claimInvite(invite).catch(() => null);
+    if (deptId) {
+      localStorage.setItem("fgb_dept", deptId);
+      S.memberships = await S.api.myDepartments(S.user.id).catch(() => S.memberships);
+      track("invite_joined", "joined from a text invite");
+      if (!location.hash || location.hash === "#/") location.hash = "#/welcome";
+    } else if (!S.memberships.length) {
+      toast("That invite link has already been used. Ask your chief for the department code.", true);
+    }
   }
   if (pendingJoinCode) {
     const already = S.memberships.find((m) => m.dept.invite_code === pendingJoinCode);
@@ -518,15 +533,17 @@ function renderAuth(mode = "email") {
   if (!code && !pw) { try { starting = sessionStorage.getItem("fgb_start") === "1"; sessionStorage.removeItem("fgb_start"); } catch { /* private mode */ } }
   const priceLine = IS_NATIVE ? "" : `<p class="auth-price-line">${t("One flat price for your whole department, from {y} a year, in {c}. Everyone is included. Free for {d} days, no card needed.", {
     y: `<b>${money(P.plans[0].year)}</b>`, c: esc(P.currency), d: P.trialDays })}</p>`;
-  const intro = !code && !pendingJoinCode;
+  const invited = (() => { try { return localStorage.getItem("fgb_invite"); } catch { return null; } })();
+  const joining = pendingJoinCode || invited;
+  const intro = !code && !joining;
   root.innerHTML = `
   <div class="auth">
     <div class="auth-hero">
       <div class="auth-hero-in">
       ${logo("auth-logo")}
-      <h1>${code ? "Check your email." : pendingJoinCode ? "You're invited." : "Know where every firefighter is."}</h1>
+      <h1>${code ? "Check your email." : joining ? `<span id="invite-h1">You're invited.</span>` : "Know where every firefighter is."}</h1>
       <p>${code ? `We sent a 6-digit code to <b class="text">${esc(authEmail)}</b>. It comes from Fire Ground Board and works for 10 minutes.`
-        : pendingJoinCode ? "Enter your email to join your department's board. No password needed."
+        : joining ? "Enter your email to join your department's board. No password needed."
         : "Live PAR accountability for volunteer and career fire departments."}</p>
       ${intro ? `<div class="auth-demo-cta">
         <button class="btn hivis" id="hero-demo">${icon("play", "sm")} See it on a real call</button>
@@ -542,7 +559,7 @@ function renderAuth(mode = "email") {
       </div>
     </div>
     <div class="auth-body"><div class="auth-body-in">
-      ${code ? "" : `<div class="h2 auth-form-title">${pw ? "Sign in with a password" : pendingJoinCode ? "Join your department" : starting ? "Start your free trial" : "Sign in or start free"}</div>`}
+      ${code ? "" : `<div class="h2 auth-form-title">${pw ? "Sign in with a password" : joining ? "Join your department" : starting ? "Start your free trial" : "Sign in or start free"}</div>`}
       ${!HAS_BACKEND ? `<div class="banner warn" style="margin-bottom:18px">${icon("alert")}<div class="grow">This copy of the app isn't connected to a server yet. Try the demo to look around.</div></div>` : ""}
       <form id="auth-form" novalidate>
         ${code
@@ -587,6 +604,11 @@ function renderAuth(mode = "email") {
   const err = root.querySelector("#auth-err");
   const showErr = (m) => { err.textContent = m; err.hidden = false; };
   const form = root.querySelector("#auth-form");
+  // Name the department on a text invite, so people know it's real.
+  if (invited && !code) S.api?.invitePreview?.(invited).then((p) => {
+    const h = root.querySelector("#invite-h1");
+    if (p?.dept && h) h.textContent = t("{name}, you're invited to {dept}.", { name: String(p.name || "").split(" ")[0], dept: p.dept });
+  }).catch(() => {});
   if (starting) { form.scrollIntoView({ block: "center" }); form.querySelector('[name="email"]')?.focus(); }
   const resend = root.querySelector("#resend");
   const helpBox = root.querySelector("#code-help");
