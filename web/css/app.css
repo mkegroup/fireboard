@@ -1248,9 +1248,10 @@ html.map-open .fab, html.map-open .chat-fab { visibility: hidden; }
 .sms-check span { color: var(--muted); line-height: 1.4; }
 
 .me-foot { text-align: center; padding: 8px 0 34px; }
+.me-foot > div { margin: 0 auto 8px !important; }
 .me-foot p { margin: 2px 0; }
 .me-foot a { color: inherit; }
-@media (min-width: 1024px) { .me-foot { margin-left: 268px; max-width: 760px; text-align: left; } .me-foot > div { margin: 0 0 8px !important; } }
+@media (min-width: 1024px) { .me-foot { margin-left: 268px; max-width: 760px; } }
 
 /* settings rows: what it is on the left, the control on the right */
 .set-list { padding-top: 4px; padding-bottom: 4px; }
