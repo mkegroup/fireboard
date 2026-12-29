@@ -174,6 +174,12 @@ function exitDemo(start = false) {
 
 async function afterSignIn() {
   root.innerHTML = '<div class="spinner"></div>';
+  // Two-step sign-in: with it on, nothing loads until the app code is entered.
+  if (!S.api.isDemo && S.api.mfaState) {
+    const m = await S.api.mfaState().catch(() => null);
+    if (m?.needed) return renderMfaCheck(m.factorId);
+    S.mfaOn = !!m?.on;
+  }
   try {
     S.memberships = await S.api.myDepartments(S.user.id);
     try { localStorage.setItem(`fgb_mships_${S.user.id}`, JSON.stringify(S.memberships)); } catch { /* full */ }
@@ -691,6 +697,64 @@ function renderAuth(mode = "email") {
   if (code) form.querySelector('[name="token"]').focus();
 }
 
+// ---------------- two-step sign-in ----------------
+function renderMfaCheck(factorId) {
+  root.innerHTML = `
+  <div class="auth"><div class="auth-body" style="margin:0 auto"><div class="auth-body-in">
+    ${logo("auth-logo")}
+    <div class="h2 auth-form-title">Two-step sign-in</div>
+    <p class="muted" style="margin-bottom:14px">Open your authenticator app and enter the 6-digit code for Fire Ground Board.</p>
+    <form id="mfa-form" novalidate>
+      <input class="input code-input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Code from your app">
+      <div class="error-text" id="mfa-err" hidden></div>
+      <button class="btn primary block" style="margin-top:12px">Continue</button>
+    </form>
+    <div class="code-help" style="margin-top:18px"><b>Lost the phone with the app?</b>
+      <p>Your department's owner can reset it from the Department page, under Members. Owners, email <a href="mailto:${esc(CONFIG.SUPPORT_EMAIL)}">${esc(CONFIG.SUPPORT_EMAIL)}</a> from your account email.</p></div>
+    <div class="auth-switch"><button data-act="mfa-signout">Sign out</button></div>
+  </div></div></div>`;
+  const form = root.querySelector("#mfa-form");
+  const err = root.querySelector("#mfa-err");
+  form.querySelector("input").focus();
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = form.code.value.replace(/\D/g, "");
+    if (code.length !== 6) { err.textContent = "Enter the 6 digits from your app."; err.hidden = false; return; }
+    const btn = form.querySelector("button"); btn.disabled = true;
+    try { await S.api.mfaVerify(factorId, code); S.mfaOn = true; afterSignIn(); }
+    catch (ex) { err.textContent = friendlyError(ex); err.hidden = false; btn.disabled = false; form.code.select(); }
+  });
+  root.querySelector('[data-act="mfa-signout"]').addEventListener("click", () => S.api.signOut());
+}
+
+async function mfaSetupSheet(done) {
+  let enr;
+  try { enr = await S.api.mfaEnroll(); } catch (e) { return toast(friendlyError(e), true); }
+  const qrSrc = enr.qr.startsWith("data:") ? enr.qr : `data:image/svg+xml;utf8,${encodeURIComponent(enr.qr)}`;
+  openSheet({
+    title: "Turn on two-step sign-in",
+    body: `<ol class="small" style="padding-left:18px;margin-bottom:12px">
+        <li>Open an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, or your iPhone's Passwords app).</li>
+        <li>Scan this code with the app. Setting it up on this same phone? Tap Open in my authenticator app, or copy the key.</li>
+        <li>Enter the 6-digit code it shows.</li></ol>
+      <div style="background:#fff;border-radius:12px;padding:12px;width:220px;margin:0 auto 10px"><img src="${esc(qrSrc)}" alt="QR code for your authenticator app" width="196" height="196" style="display:block;width:196px;height:196px"></div>
+      <p class="small" style="text-align:center;word-break:break-all;margin-bottom:12px">Key: <b class="text" style="user-select:all">${esc(enr.secret)}</b></p>
+      ${enr.uri ? `<a class="btn block" style="margin-bottom:12px" href="${esc(enr.uri)}">Open in my authenticator app</a>` : ""}
+      ${field("Code from the app", input("code", "", 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"'))}
+      <p class="hint">Keep the app on your phone. If you ever lose it, your department's owner can reset this for you.</p>`,
+    submitLabel: "Turn it on",
+    errorText: friendlyError,
+    onSubmit: async (form) => {
+      const code = form.querySelector('[name="code"]').value.replace(/\D/g, "");
+      if (code.length !== 6) throw new Error("Enter the 6 digits from your app.");
+      await S.api.mfaVerify(enr.id, code);
+      S.mfaOn = true;
+      toast("Two-step sign-in is on.");
+      done?.();
+    },
+  });
+}
+
 function renderNewPassword() {
   openSheet({
     title: "Set a new password",
@@ -972,6 +1036,7 @@ function homeView() {
         </div>
       </div>
       ${accessBanner() ? `<div class="wrap" style="margin-top:12px">${accessBanner()}</div>` : ""}
+      ${!S.api.isDemo && isOwner() && S.mfaOn === false && !sessionStorage.getItem("fgb_mfa_later") ? `<div class="wrap" style="margin-top:12px"><div class="banner"><div class="grow"><b>Protect your department.</b> <span class="muted">Turn on two-step sign-in so getting into your email isn't enough to get into your department.</span></div><a class="btn sm primary" href="#/me">Turn on</a><button class="btn sm quiet" data-act="mfa-later">Later</button></div></div>` : ""}
       <div class="wrap home-grid ${side ? "has-side" : ""}">
         ${side ? `<aside class="home-side stack">${side}</aside>` : ""}
         <div class="home-main">
@@ -1061,6 +1126,7 @@ function homeView() {
   }
 
   const offClicks = bindActions(root, {
+    "mfa-later": (b) => { try { sessionStorage.setItem("fgb_mfa_later", "1"); } catch { /* private mode */ } b.closest(".wrap")?.remove(); },
     start: () => startIncidentSheet(),
     switch: () => switchDeptSheet(),
     "alerts-on": async () => {
@@ -1530,6 +1596,7 @@ function deptView() {
     if (isOfficer() && !self && m.role !== "owner" && (m.role !== "officer" || isOwner())) {
       actions.push(`<button class="option c-bad" data-a="remove">Remove from department</button>`);
     }
+    if (isOwner() && !self && m.user_id && !S.api.isDemo) actions.push(`<button class="option" data-a="mfa-reset">Reset two-step sign-in (lost phone)</button>`);
     const { el, close } = openSheet({ title: m.name, body: actions.join("") });
     el.addEventListener("click", async (e) => {
       const a = e.target.closest("[data-a]")?.dataset.a;
@@ -1537,6 +1604,11 @@ function deptView() {
       close();
       try {
         if (a === "profile") return openMemberProfile(m.id, () => paint());
+        if (a === "mfa-reset") {
+          if (!(await confirmSheet({ title: `Reset ${m.name}'s two-step sign-in?`, message: "Only do this if they lost the phone with their authenticator app and you've talked to them. They'll sign in with just their email code and can turn it back on.", confirmLabel: "Reset" }))) return;
+          const r = await S.api.mfaReset({ dept_id: S.dept.id, member_id: m.id });
+          return toast(r.removed ? `${m.name} can sign in with their email code now.` : `${m.name} didn't have two-step sign-in on.`);
+        }
         if (a === "remove") {
           if (!(await confirmSheet({ title: `Remove ${m.name}?`, message: "They lose access right away, stop counting as a paid member, and can't rejoin with the invite code unless you allow it.", confirmLabel: "Remove", danger: true }))) return;
           await S.api.removeMember(m.id, S.dept.id);
@@ -2005,6 +2077,14 @@ function meView() {
       </div>
       </section>
 
+      ${S.api.isDemo ? "" : `<section class="section">
+        <div class="section-head"><div class="h2">Two-step sign-in</div>${S.mfaOn ? '<span class="pill ok">On</span>' : ""}</div>
+        <div class="panel">
+          <p class="small" style="margin-bottom:10px">${S.mfaOn ? "Signing in takes your email code and a code from your authenticator app. Someone who gets into your email still can't get into your department." : "Add a code from an authenticator app (like Google Authenticator or 1Password) on top of your email code. Recommended for chiefs and officers."}</p>
+          <button class="btn ${S.mfaOn ? "quiet" : "primary"} block" data-act="${S.mfaOn ? "mfa-off" : "mfa-on"}">${S.mfaOn ? "Turn off two-step sign-in" : "Turn on two-step sign-in"}</button>
+        </div>
+      </section>`}
+
       <section class="section stack" style="margin-bottom:30px">
         <div class="section-head"><div class="h2">Account</div></div>
         <button class="btn block" data-act="signout">${S.api.isDemo ? "Exit demo" : "Sign out"}</button>
@@ -2103,6 +2183,12 @@ function meView() {
     "see-demo": () => { try { sessionStorage.removeItem("fgb_tour_seen"); } catch { /* private mode */ } startDemo(); },
     "watch-video": () => watchVideo(),
     help: () => helpSheet(),
+    "mfa-on": () => mfaSetupSheet(() => route()),
+    "mfa-off": async () => {
+      if (!(await confirmSheet({ title: "Turn off two-step sign-in?", message: "Signing in goes back to just your email code.", confirmLabel: "Turn off" }))) return;
+      try { const m = await S.api.mfaState(); if (m.factorId) await S.api.mfaOff(m.factorId); S.mfaOn = false; toast("Two-step sign-in is off."); route(); }
+      catch (e) { toast(friendlyError(e), true); }
+    },
     "signout-all": async () => {
       if (!(await confirmSheet({ title: "Sign out everywhere?", message: "Every phone and computer signed in to your account is signed out. Use this if a device was lost.", confirmLabel: "Sign out everywhere" }))) return;
       try { await S.api.signOut(true); } catch (e) { toast(friendlyError(e), true); }

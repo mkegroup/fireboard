@@ -139,6 +139,10 @@ export function adminView(root) {
         </div>
       </section>
 
+      <section class="section"><div class="section-head"><div class="h2">Support</div></div>
+        <div class="panel"><button class="btn sm" data-act="mfa-reset">Reset someone's two-step sign-in</button>
+        <p class="hint" style="margin-top:6px">For an owner who lost the phone with their authenticator app. Only after you've confirmed it's them, from their account email.</p></div>
+      </section>
       <div class="cols">
         <section class="section"><div class="section-head"><div class="h2">Sign-ups per week</div><span class="muted small">${num(o.users_new_7d)} this week</span></div>
           <div class="panel">${bars(weeks.map((w) => w.users), wl)}</div></section>
@@ -305,6 +309,19 @@ export function adminView(root) {
   };
 
   const off = bindActions(root, {
+    "mfa-reset": () => openSheet({
+      title: "Reset two-step sign-in",
+      body: `<label class="field"><span class="label">Their account email</span><input class="input" name="email" type="email" autocomplete="off" placeholder="chief@example.ca"></label>
+        <p class="hint">They'll sign in with just their email code and can turn two-step back on from the Me page.</p>`,
+      submitLabel: "Reset",
+      errorText: friendlyError,
+      onSubmit: async (form) => {
+        const email = form.querySelector('[name="email"]').value.trim();
+        if (!email.includes("@")) throw new Error("Enter their email.");
+        const r = await S.api.mfaReset({ email });
+        toast(r.removed ? `Reset. ${email} can sign in with their email code now.` : `${email} didn't have two-step sign-in on.`);
+      },
+    }),
     tab: (b) => { tab = b.dataset.tab; try { sessionStorage.setItem("fgb_admin_tab", tab); } catch { /* private mode */ } paint(); },
     refresh: () => paint(),
     feed: (b) => { feedKind = b.dataset.k; activity(false).catch(fail); },

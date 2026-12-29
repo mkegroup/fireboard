@@ -50,7 +50,16 @@ export async function getUser(req: Request) {
   if (!token) return null;
   const { data, error } = await adminClient().auth.getUser(token);
   if (error || !data?.user) return null;
+  // Two-step sign-in: someone who turned it on only counts once they've entered the app code (aal2).
+  if ((data.user.factors ?? []).some((f) => f.status === "verified") && tokenAal(token) !== "aal2") return null;
   return data.user;
+}
+
+function tokenAal(token: string): string {
+  try {
+    const b = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(b + "=".repeat((4 - (b.length % 4)) % 4))).aal ?? "aal1";
+  } catch { return "aal1"; }
 }
 
 export async function membership(admin: SupabaseClient, deptId: string, userId: string) {

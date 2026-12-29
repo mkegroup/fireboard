@@ -39,3 +39,7 @@ verify_jwt = false
 
 [functions.voice-inbound]
 verify_jwt = false
+
+# Owners and platform admins reset two-step sign-in for someone who lost their phone.
+[functions.mfa-reset]
+verify_jwt = true

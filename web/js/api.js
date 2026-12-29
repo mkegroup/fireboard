@@ -515,6 +515,37 @@ export function createApi() {
       mustRows(await sb.from("equipment").delete().eq("id", id).select("id"));
     },
 
+    // ---------------- two-step sign-in (authenticator app) ----------------
+    /** { on, needed, factorId }: on = turned on; needed = this session still has to enter the app code. */
+    async mfaState() {
+      const [{ data: lvl }, { data: list }] = await Promise.all([sb.auth.mfa.getAuthenticatorAssuranceLevel(), sb.auth.mfa.listFactors()]);
+      const f = (list?.totp || []).find((x) => x.status === "verified");
+      return { on: !!f, factorId: f?.id || null, needed: lvl?.nextLevel === "aal2" && lvl?.currentLevel !== "aal2" };
+    },
+    /** Starts turning it on. Returns { id, qr, secret } to show. Clears half-finished attempts first. */
+    async mfaEnroll() {
+      const { data: list } = await sb.auth.mfa.listFactors();
+      for (const f of (list?.all || []).filter((x) => x.status !== "verified")) await sb.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
+      const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: `Fire Ground Board ${Date.now()}`, issuer: "Fire Ground Board" });
+      if (error) throw error;
+      return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret, uri: data.totp.uri };
+    },
+    async mfaVerify(factorId, code) {
+      const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: String(code).replace(/\D/g, "") });
+      if (error) throw new Error(/invalid|expired/i.test(error.message) ? "That code didn't work. Use the newest code in your app." : error.message);
+    },
+    async mfaOff(factorId) {
+      const { error } = await sb.auth.mfa.unenroll({ factorId });
+      if (error) throw error;
+      await sb.auth.refreshSession().catch(() => {});
+    },
+    /** Owner: reset someone in the department. Platform admin: reset anyone by email. */
+    async mfaReset(payload) {
+      const { data, error } = await sb.functions.invoke("mfa-reset", { body: payload });
+      if (error) throw new Error(await fnError(error));
+      return data;
+    },
+
     // ---------------- crew text invites ----------------
     /** Texts a personal join link to roster people without the app. No ids = everyone with a cell number. */
     async inviteCrew(deptId, memberIds = null) {

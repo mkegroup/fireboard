@@ -583,4 +583,20 @@ select t_eq((select count(*) from public.members where name = 'Other Dept Pat'):
 update public.members set name = 'Pat Pager Renamed' where name = 'Pat Pager';
 select t_eq((select count(*) from public.members where name = 'Pat Pager Renamed')::int, 1, 'editing other fields still works');
 
+-- Two-step sign-in: with an app code turned on, an email-only session can't see the department.
+reset role;
+insert into auth.mfa_factors(user_id, status) values ('00000000-0000-0000-0000-0000000000a5', 'verified');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a5',false);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-0000000000a5","aal":"aal1"}',false);
+set role authenticated;
+select t_eq(public.is_member((select v::uuid from ids where k='deptAp')), false, 'email code alone is not enough once two-step is on');
+select t_eq((select count(*) from public.incidents where dept_id = (select v::uuid from ids where k='deptAp'))::int, 0, 'no department data without the app code');
+reset role;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-0000000000a5","aal":"aal2"}',false);
+set role authenticated;
+select t_eq(public.is_member((select v::uuid from ids where k='deptAp')), true, 'with the app code they are in');
+reset role;
+select set_config('request.jwt.claims','',false);
+delete from auth.mfa_factors;
+
 \echo ALL_TESTS_PASSED
