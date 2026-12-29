@@ -1246,3 +1246,8 @@ html.map-open .fab, html.map-open .chat-fab { visibility: hidden; }
 .sms-check { align-items: flex-start; margin-top: 12px; min-height: 0; }
 .sms-check input { margin-top: 2px; }
 .sms-check span { color: var(--muted); line-height: 1.4; }
+
+.me-foot { text-align: center; padding: 8px 0 34px; }
+.me-foot p { margin: 2px 0; }
+.me-foot a { color: inherit; }
+@media (min-width: 1024px) { .me-foot { margin-left: 268px; max-width: 760px; text-align: left; } .me-foot > div { margin: 0 0 8px !important; } }

@@ -2000,25 +2000,21 @@ function meView() {
       <div class="cols" data-settings>
       <div class="col">
       <section class="section first-desk">
-      <div class="section-head"><div class="h2">Your profile</div></div>
-      <div class="panel" style="display:flex;align-items:center;gap:14px">
-        <div class="avatar" style="width:54px;height:54px;font-size:20px;background:${colorFor(m.name)}">${esc(initials(m.name))}</div>
-        <div style="min-width:0"><div class="h3" style="font-size:22px">${esc(m.name)}</div><div class="muted small">${esc(t("{rank} at {dept}", { rank: t(m.rank), dept: S.dept.name }))}</div><div class="faint small">${esc(S.user.email || "")}</div></div>
-      </div>
-
-      <form class="panel section" id="me-form" novalidate>
-        <div class="h3" style="margin-bottom:12px">My details</div>
-        ${field("Name", input("name", m.name))}
-        <div class="grid2">${field("Rank", select("rank", RANKS.includes(m.rank) ? RANKS : [m.rank, ...RANKS], m.rank))}${field("Crew", select("crew", ["", ...CREWS], m.crew || ""))}</div>
-        <div class="grid2">${field("Call sign", input("call_sign", m.call_sign || ""))}${field("Radio number", input("radio", m.radio || ""))}</div>
-        ${field("Phone", input("phone", m.phone || "", 'type="tel" autocomplete="tel"'))}
-        <button class="btn block" style="margin-top:16px">Save my details</button>
-      </form>
-      </section>
-
-      <section class="section">
-        <div class="section-head"><div class="h2">${esc(t("My record"))}</div><span class="muted small">${esc(t("This year"))}</span></div>
-        <div data-my-record><div class="spinner"></div></div>
+        <div class="section-head"><div class="h2">Your profile</div></div>
+        <div class="panel" style="display:flex;align-items:center;gap:14px">
+          <div class="avatar" style="width:54px;height:54px;font-size:20px;background:${colorFor(m.name)}">${esc(initials(m.name))}</div>
+          <div style="min-width:0"><div class="h3" style="font-size:22px">${esc(m.name)}</div><div class="muted small">${esc(t("{rank} at {dept}", { rank: t(m.rank), dept: S.dept.name }))}</div><div class="faint small">${esc(S.user.email || "")}</div></div>
+        </div>
+        <form class="panel" id="me-form" novalidate style="margin-top:12px">
+          ${field("Name", input("name", m.name))}
+          <div class="grid2">${field("Rank", select("rank", RANKS.includes(m.rank) ? RANKS : [m.rank, ...RANKS], m.rank))}${field("Crew", select("crew", ["", ...CREWS], m.crew || ""))}</div>
+          <div class="grid2">${field("Call sign", input("call_sign", m.call_sign || ""))}${field("Radio number", input("radio", m.radio || ""))}</div>
+          ${field("Phone", input("phone", m.phone || "", 'type="tel" autocomplete="tel"'))}
+          <button class="btn block" style="margin-top:16px">Save my details</button>
+        </form>
+        <div class="list" style="margin-top:12px">
+          <button class="row" data-act="profile"><div class="grow"><div class="title">Certifications, medical, emergency contact</div><div class="meta">Officers can see these on a call</div></div><span class="chev">${icon("chev", "sm")}</span></button>
+        </div>
       </section>
 
       <section class="section">
@@ -2026,79 +2022,91 @@ function meView() {
         <div class="panel" data-avail>${availHtml()}</div>
         <p class="hint">${esc(t("Officers see this on the roster, so they know who to expect on a call."))}</p>
       </section>
+
+      <section class="section">
+        <div class="section-head"><div class="h2">${esc(t("My record"))}</div><span class="muted small">${esc(t("This year"))}</span></div>
+        <div data-my-record><div class="spinner"></div></div>
+      </section>
       </div>
       <div class="col">
 
       <section class="section first-desk">
-        <div class="section-head"><div class="h2">Language</div></div>
-        <div class="segment" role="radiogroup" aria-label="Language" data-notr>
-          ${LANGS.map(([k, l]) => `<button data-act="lang" data-k="${k}" role="radio" lang="${k}" aria-checked="${getLang() === k}" class="${getLang() === k ? "on" : ""}">${l}</button>`).join("")}
+        <div class="section-head"><div class="h2">Alerts and sound</div></div>
+        <div class="panel">
+          ${IS_NATIVE || (webOk() && !S.api.isDemo) ? `<div class="label">Call alerts${IS_NATIVE ? "" : " on this device"}</div><div id="push-row" class="muted small">Checking...</div>
+          <label class="check" style="margin-top:8px"><input type="checkbox" data-chat-alerts ${S.me?.chat_alerts !== false ? "checked" : ""}> Chat alerts for station chat and your incidents</label>
+          <p class="hint">You always get an alert when someone @mentions you.</p>
+          <div class="label" style="margin-top:16px">Alarm</div>` : `<div class="label">Alarm</div>`}
+          <label class="check"><input type="checkbox" data-sound ${soundOn() ? "checked" : ""}> Sound an alarm for PAR and Missing</label>
+          <button class="btn sm" data-act="test-sound">Test the alarm</button>
+          <p class="hint">${IS_NATIVE ? "The alarm plays while the app is open. Call alerts reach you when it's closed." : "Keep your ringer on. Phones only play sound while the app is open."}</p>
         </div>
-        <p class="hint">Call alerts on your phone use this language too.</p>
       </section>
 
       <section class="section">
-        <div class="section-head"><div class="h2">On a call</div></div>
+        <div class="section-head"><div class="h2">Screen and language</div></div>
         <div class="panel">
           <div class="label">Screen</div>
           <div class="segment" role="radiogroup" aria-label="Screen">
             ${[["dark", "Night"], ["sun", "Sunlight"], ["auto", "Match phone"]].map(([k, l]) => `<button data-act="theme" data-k="${k}" role="radio" aria-checked="${getTheme() === k}" class="${getTheme() === k ? "on" : ""}">${l}</button>`).join("")}
           </div>
           <p class="hint">Sunlight is easier to read outside in daylight.</p>
-          <label class="check" style="margin-top:10px"><input type="checkbox" data-sound ${soundOn() ? "checked" : ""}> Sound an alarm for PAR and Missing</label>
-          <button class="btn sm" data-act="test-sound">Test the alarm</button>
-          <p class="hint">${IS_NATIVE ? "The alarm plays while the app is open. Call alerts below reach you when it's closed." : "Keep your ringer on. Phones only play sound while the app is open."}</p>
-          ${IS_NATIVE || (webOk() && !S.api.isDemo) ? `<div class="label" style="margin-top:16px">Call alerts${IS_NATIVE ? "" : " on this device"}</div><div id="push-row" class="muted small">Checking...</div>
-          <label class="check" style="margin-top:6px"><input type="checkbox" data-chat-alerts ${S.me?.chat_alerts !== false ? "checked" : ""}> Chat alerts for station chat and your incidents</label>
-          <p class="hint">You always get an alert when someone @mentions you.</p>` : ""}
+          <div class="label" style="margin-top:16px">Language</div>
+          <div class="segment" role="radiogroup" aria-label="Language" data-notr>
+            ${LANGS.map(([k, l]) => `<button data-act="lang" data-k="${k}" role="radio" lang="${k}" aria-checked="${getLang() === k}" class="${getLang() === k ? "on" : ""}">${l}</button>`).join("")}
+          </div>
+          <p class="hint">Call alerts on your phone use this language too.</p>
         </div>
-      </section>
-
-      ${S.isAdmin ? `<a class="list section row admin-link" href="#/admin">${icon("wrench")}<div class="grow"><div class="title">Admin</div><div class="meta">Money, sign-ups, departments and alerts. Only you see this.</div></div><span class="chev">${icon("chev", "sm")}</span></a>` : ""}
-
-      <section class="section">
-      <div class="section-head"><div class="h2">Records and departments</div></div>
-      <div class="list">
-        <button class="row" data-act="profile"><div class="grow"><div class="title">Certifications, medical, emergency contact</div><div class="meta">Officers can see these on a call</div></div><span class="chev">${icon("chev", "sm")}</span></button>
-        ${S.memberships.length > 1 ? `<button class="row" data-act="switch"><div class="grow"><div class="title">Switch department</div></div><span class="chev">${icon("chev", "sm")}</span></button>` : ""}
-        <button class="row" data-act="join"><div class="grow"><div class="title">Join another department</div></div><span class="chev">${icon("chev", "sm")}</span></button>
-      </div>
-      </section>
-
-      <section class="section">
-      <div class="section-head"><div class="h2">Help and guides</div></div>
-      <div class="list">
-        <a class="row" href="privacy.html"><div class="grow"><div class="title">Privacy policy</div></div><span class="chev">${icon("chev", "sm")}</span></a>
-        <a class="row" href="terms.html"><div class="grow"><div class="title">Terms of use</div></div><span class="chev">${icon("chev", "sm")}</span></a>
-        ${S.api.isDemo ? "" : `<button class="row" data-act="see-demo"><div class="grow"><div class="title">See a real call (guided demo)</div><div class="meta">One minute, in a practice department. Nothing touches your real one</div></div><span class="chev">${icon("chev", "sm")}</span></button>`}
-        <button class="row" data-act="watch-video"><div class="grow"><div class="title">Watch the full walkthrough</div><div class="meta">4 minutes, every feature, in chapters</div></div><span class="chev">${icon("chev", "sm")}</span></button>
-        <a class="row" href="#/guide"><div class="grow"><div class="title">Getting started guide</div><div class="meta">What to do first, step by step</div></div><span class="chev">${icon("chev", "sm")}</span></a>
-        <button class="row" data-act="help"><div class="grow"><div class="title">Help</div><div class="meta">Sign-in codes, new phones, alarms, billing</div></div><span class="chev">${icon("chev", "sm")}</span></button>
-      </div>
       </section>
 
       ${S.api.isDemo ? "" : `<section class="section">
-        <div class="section-head"><div class="h2">Two-step sign-in</div>${S.mfaOn ? '<span class="pill ok">On</span>' : ""}</div>
+        <div class="section-head"><div class="h2">Sign-in and security</div></div>
         <div class="panel">
-          <p class="small" style="margin-bottom:10px">${S.mfaOn ? "Signing in takes your email code and a code from your authenticator app. Someone who gets into your email still can't get into your department." : "Add a code from an authenticator app (like Google Authenticator or 1Password) on top of your email code. Recommended for chiefs and officers."}</p>
+          <div class="label">Two-step sign-in ${S.mfaOn ? '<span class="pill ok">On</span>' : '<span class="pill">Off</span>'}</div>
+          <p class="small" style="margin-bottom:10px">${S.mfaOn ? "Signing in takes your email code and a code from your authenticator app." : "Add a code from an authenticator app on top of your email code. Recommended for chiefs and officers."}</p>
           <button class="btn ${S.mfaOn ? "quiet" : "primary"} block" data-act="${S.mfaOn ? "mfa-off" : "mfa-on"}">${S.mfaOn ? "Turn off two-step sign-in" : "Turn on two-step sign-in"}</button>
+        </div>
+        <div class="list" style="margin-top:12px">
+          <button class="row" data-act="signout-all"><div class="grow"><div class="title">Sign out on all my devices</div><div class="meta">Use this if you lost a phone or signed in somewhere shared</div></div><span class="chev">${icon("chev", "sm")}</span></button>
         </div>
       </section>`}
 
-      <section class="section stack" style="margin-bottom:30px">
+      ${S.isAdmin ? `<a class="list section row admin-link" data-nav="Admin" href="#/admin">${icon("wrench")}<div class="grow"><div class="title">Admin</div><div class="meta">Money, sign-ups, departments and alerts. Only you see this.</div></div><span class="chev">${icon("chev", "sm")}</span></a>` : ""}
+
+      <section class="section">
+        <div class="section-head"><div class="h2">Departments</div></div>
+        <div class="list">
+          ${S.memberships.length > 1 ? `<button class="row" data-act="switch"><div class="grow"><div class="title">Switch department</div></div><span class="chev">${icon("chev", "sm")}</span></button>` : ""}
+          <button class="row" data-act="join"><div class="grow"><div class="title">Join another department</div><div class="meta">Use the invite code from that department's chief</div></div><span class="chev">${icon("chev", "sm")}</span></button>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head"><div class="h2">Help</div></div>
+        <div class="list">
+          <a class="row" href="#/guide"><div class="grow"><div class="title">Getting started guide</div><div class="meta">What to do first, step by step</div></div><span class="chev">${icon("chev", "sm")}</span></a>
+          <button class="row" data-act="help"><div class="grow"><div class="title">Help and questions</div><div class="meta">Sign-in codes, new phones, alarms, billing</div></div><span class="chev">${icon("chev", "sm")}</span></button>
+          <button class="row" data-act="watch-video"><div class="grow"><div class="title">Watch the walkthrough</div><div class="meta">4 minutes, every feature</div></div><span class="chev">${icon("chev", "sm")}</span></button>
+          ${S.api.isDemo ? "" : `<button class="row" data-act="see-demo"><div class="grow"><div class="title">Try a practice call</div><div class="meta">One minute in a demo department. Nothing touches your real one</div></div><span class="chev">${icon("chev", "sm")}</span></button>`}
+        </div>
+      </section>
+
+      <section class="section stack" style="margin-bottom:12px">
         <div class="section-head"><div class="h2">Account</div></div>
         <button class="btn block" data-act="signout">${S.api.isDemo ? "Exit demo" : "Sign out"}</button>
-        ${S.api.isDemo ? "" : `<button class="btn quiet block" data-act="signout-all">Sign out on all my devices</button>`}
-        ${S.api.isDemo ? "" : `<button class="btn danger block" data-act="delete">Delete my account</button>`}
-        <div style="max-width:220px;margin:18px auto 0;opacity:.9">${logo()}</div>
-        <p class="faint small" style="text-align:center">Version ${CONFIG.VERSION}. Made in Canada by MKE Group Inc.</p>
+        ${S.api.isDemo ? "" : `<button class="btn danger quiet block" data-act="delete">Delete my account</button>`}
       </section>
       </div>
       </div>
+      <footer class="me-foot">
+        <div style="max-width:180px;margin:0 auto 8px;opacity:.85">${logo()}</div>
+        <p class="faint small">Version ${CONFIG.VERSION}. Made in Canada by MKE Group Inc.</p>
+        <p class="faint small"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
+      </footer>
     </div>
   </div>
   ${bottomNav("me")}`;
-  settingsLayout(root, ["Your profile", "My record", "Availability", "Language", "On a call", "Records and departments", "Help and guides", "Account"]);
+  settingsLayout(root, ["Your profile", "Availability", "My record", "Alerts and sound", "Screen and language", "Sign-in and security", "Admin", "Departments", "Help", "Account"]);
   let printRecord = null;
   myRecordHtml().then(({ html, print }) => {
     const el = root.querySelector("[data-my-record]");
