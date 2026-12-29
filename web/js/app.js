@@ -1,4 +1,5 @@
 import { CONFIG, HAS_BACKEND, IS_NATIVE } from "./config.js";
+import { startOutbox, pending as outboxPending, isNetError } from "./outbox.js";
 import { createApi } from "./api.js";
 import { createDemoApi } from "./demo.js";
 import { initTrack, track, firstTouch } from "./track.js";
@@ -79,6 +80,7 @@ async function boot() {
   }
 
   S.api = createApi();
+  startOutbox();
   S.api.onAuth(async (event, session) => {
     if (event === "PASSWORD_RECOVERY") return renderNewPassword();
     if (event === "SIGNED_OUT") { stationOff?.(); stationOff = null; S.user = null; S.dept = null; S.me = null; return renderAuth("email"); }
@@ -174,10 +176,17 @@ async function afterSignIn() {
   root.innerHTML = '<div class="spinner"></div>';
   try {
     S.memberships = await S.api.myDepartments(S.user.id);
+    try { localStorage.setItem(`fgb_mships_${S.user.id}`, JSON.stringify(S.memberships)); } catch { /* full */ }
   } catch (e) {
+    // No signal: open with the department as it was last time, so the board still works offline.
+    const saved = (() => { try { return JSON.parse(localStorage.getItem(`fgb_mships_${S.user.id}`) || "null"); } catch { return null; } })();
+    if (saved?.length && isNetError(e)) { S.memberships = saved; showOffline(); return afterSignInRest(); }
     root.innerHTML = `<div class="wrap empty" style="padding-top:80px"><div class="h3">Could not load your department</div><p>${esc(friendlyError(e))}</p><button class="btn" data-reload>Try again</button></div>`;
     return;
   }
+  return afterSignInRest();
+}
+async function afterSignInRest() {
   const invite = (() => { try { return localStorage.getItem("fgb_invite"); } catch { return null; } })();
   if (invite && !S.api.isDemo) {
     try { localStorage.removeItem("fgb_invite"); } catch { /* private mode */ }
@@ -353,12 +362,17 @@ S.rerender = route;
 window.addEventListener("hashchange", route);
 window.addEventListener("online", () => { S.online = true; document.querySelector(".offline-strip")?.remove(); });
 window.addEventListener("offline", () => { S.online = false; showOffline(); });
+function refreshOutboxStrip() {
+  const el = document.querySelector(".offline-strip"), n = outboxPending();
+  if (el && n) el.textContent = `No signal. ${n === 1 ? "1 change is" : `${n} changes are`} saved on this phone and will send when you're back online.`;
+}
 function showOffline() {
   if (document.querySelector(".offline-strip")) return;
   const d = document.createElement("div");
   d.className = "offline-strip";
-  d.textContent = "No connection. Changes will not save until you are back online.";
+  d.textContent = "No signal. Status changes and PAR taps save on this phone and send when you're back online.";
   document.body.prepend(d);
+  refreshOutboxStrip();
 }
 
 // ============================================================

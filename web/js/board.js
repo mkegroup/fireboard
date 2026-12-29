@@ -7,6 +7,7 @@ import { esc, initials, colorFor, clock, dateTime, elapsed, stopwatch, ago, form
 import { icon, toast, openSheet, confirmSheet, field, input, select, textarea } from "./ui.js";
 import { bindActions, demoStrip } from "./app.js";
 import { openMemberProfile } from "./records.js";
+import { sendOrQueue, pendingFor, isNetError, saveCopy, loadCopy } from "./outbox.js";
 import { mountChat, lastSeen } from "./chat.js";
 
 const GROUP_ORDER = ["MISSING", "IN", "Staged", "Standby", "Rehab", "Responding", "OUT"];
@@ -45,8 +46,25 @@ export function boardView(root, incidentId) {
   <div id="b-fab"></div>`;
 
   // ---------------- data ----------------
+  let offlineCopy = null; // when the board came from the phone's saved copy
   async function load() {
-    const next = await S.api.incidentState(incidentId);
+    let next;
+    try {
+      next = await S.api.incidentState(incidentId);
+      offlineCopy = null;
+      if (!S.api.isDemo) saveCopy(incidentId, next);
+    } catch (e) {
+      const copy = !S.api.isDemo && isNetError(e) ? loadCopy(incidentId) : null;
+      if (!copy) throw e;
+      next = copy.state; offlineCopy = copy.at;
+    }
+    // Changes still waiting to send show on the board as if they'd gone through.
+    for (const op of pendingFor(incidentId)) {
+      const p = next.personnel.find((x) => x.id === op.personnelId);
+      if (!p) continue;
+      if (op.kind === "status") { p.status = op.status; p.status_changed_at = new Date(op.at).toISOString(); }
+      if (op.kind === "ack") p.par_ack_at = p.par_ack_at || new Date(op.at).toISOString();
+    }
     if (!alive) return;
     if (next.incident.dept_id && next.incident.dept_id !== S.dept.id) {
       const m = S.memberships.find((x) => x.dept.id === next.incident.dept_id);
@@ -164,6 +182,7 @@ export function boardView(root, incidentId) {
     const missing = st.personnel.filter((p) => p.status === "MISSING");
     const me = myRow();
     let html = "";
+    if (offlineCopy) html += `<div class="wrap" style="margin-top:12px"><div class="banner warn"><div class="grow"><b>No signal.</b> <span class="muted">Showing the board as of ${esc(clock(new Date(offlineCopy).toISOString()))}. Your taps save on this phone and send when you're back online.</span></div></div></div>`;
     if (missing.length) {
       html += `<div class="alarm" role="alert"><div class="wrap" style="display:flex;align-items:center;gap:10px">${icon("alert")}<span style="flex:1">Missing: ${missing.map((p) => esc(p.name)).join(", ")}</span>${filter !== "MISSING" ? '<button class="btn sm" data-act="filter" data-s="MISSING" style="background:#fff;color:#a00;border-color:#fff">Show</button>' : ""}</div></div>`;
     }
@@ -560,11 +579,17 @@ export function boardView(root, incidentId) {
           if (!(await confirmSheet({ title: `Mark ${p.name} missing?`, message: "Every device on this incident will alarm.", confirmLabel: "Mark missing", danger: true }))) return;
         } else close();
         return run(async () => {
-          await S.api.updatePersonnel(p.id, { status: s });
+          const r = await sendOrQueue({ kind: "status", incidentId, personnelId: p.id, status: s });
+          if (r === "queued") { toast("No signal. Saved on this phone, it sends when you're back online."); load().catch(() => {}); return; }
           if (s === "MISSING") S.api.notify("missing", incidentId, p.id);
         });
       }
-      if (e.target.closest("[data-ack]")) { close(); return run(() => S.api.ackPar(p.id)); }
+      if (e.target.closest("[data-ack]")) {
+        close();
+        return run(async () => {
+          if (await sendOrQueue({ kind: "ack", incidentId, personnelId: p.id }) === "queued") { toast("No signal. Your PAR is saved on this phone and sends when you're back online."); load().catch(() => {}); }
+        });
+      }
       if (e.target.closest("[data-profile]")) { close(); return openMemberProfile(p.member_id); }
       if (e.target.closest("[data-remove]")) {
         close();
@@ -810,7 +835,12 @@ export function boardView(root, incidentId) {
     menu: menuSheet,
     person: (b) => { const p = st.personnel.find((x) => x.id === b.dataset.id); if (p) personSheet(p); },
     join: async () => { try { await S.api.joinIncident(incidentId); toast("You're on the board as Responding."); reload(); } catch (e) { toast(friendlyError(e), true); } },
-    "ack-me": async () => { const me = myRow(); if (!me) return; try { await S.api.ackPar(me.id); } catch (e) { toast(friendlyError(e), true); } },
+    "ack-me": async () => {
+      const me = myRow(); if (!me) return;
+      try {
+        if (await sendOrQueue({ kind: "ack", incidentId, personnelId: me.id }) === "queued") { toast("No signal. Your PAR is saved on this phone and sends when you're back online."); load().catch(() => {}); }
+      } catch (e) { toast(friendlyError(e), true); }
+    },
     "start-par": async () => {
       if (!(await confirmSheet({ title: "Call PAR?", message: "Every phone on this incident gets the PAR banner. Crew confirm with one tap. Call it on the radio as usual.", confirmLabel: "Call PAR" }))) return;
       iCalledPar = true;

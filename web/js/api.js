@@ -323,7 +323,17 @@ export function createApi() {
     async listIncidents(deptId, { status, limit = 50 } = {}) {
       let q = sb.from("incidents").select("*").eq("dept_id", deptId).order("started_at", { ascending: false }).limit(limit);
       if (status) q = q.eq("status", status);
-      return must(await q);
+      // Kept on the phone so the incident list still opens with no signal.
+      const key = `fgb_incs_${deptId}_${status || "all"}_${limit}`;
+      try {
+        const rows = must(await q);
+        try { localStorage.setItem(key, JSON.stringify(rows)); } catch { /* full */ }
+        return rows;
+      } catch (e) {
+        const saved = (() => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } })();
+        if (saved && (navigator.onLine === false || /fetch|network/i.test(String(e?.message)))) return saved;
+        throw e;
+      }
     },
     async startIncident(deptId, { name, address, call_type }) {
       return must(await sb.rpc("start_incident", { p_dept: deptId, p_name: name, p_address: address || null, p_call_type: call_type || null, p_join: true }));
