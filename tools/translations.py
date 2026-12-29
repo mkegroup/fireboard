@@ -256,6 +256,7 @@ ROWS = [
 ('Two-step sign-in is on.', 'La connexion en deux étapes est activée.', 'El inicio de sesión en dos pasos está activado.'),
 ('Two-step sign-in is off.', 'La connexion en deux étapes est désactivée.', 'El inicio de sesión en dos pasos está desactivado.'),
 ('Enter the 6 digits from your app.', 'Entrez les 6 chiffres de votre appli.', 'Ingrese los 6 dígitos de su app.'),
+('Use at least 10 characters with an uppercase letter, a lowercase letter, a number and a symbol.', 'Utilisez au moins 10 caractères avec une majuscule, une minuscule, un chiffre et un symbole.', 'Use al menos 10 caracteres con una mayúscula, una minúscula, un número y un símbolo.'),
 ("Set up my department", "Créer mon service", "Crear mi departamento"),
 ("Taking you to secure checkout for the plan you picked.", "On vous amène au paiement sécurisé pour le forfait choisi.", "Lo llevamos al pago seguro del plan que eligió."),
 ("No email yet?", "Toujours pas de courriel?", "¿Aún no llega el correo?"),

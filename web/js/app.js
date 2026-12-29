@@ -758,12 +758,12 @@ async function mfaSetupSheet(done) {
 function renderNewPassword() {
   openSheet({
     title: "Set a new password",
-    body: field("New password", input("password", "", 'type="password" autocomplete="new-password" minlength="8"')),
+    body: field("New password", input("password", "", 'type="password" autocomplete="new-password" minlength="10"')) + `<p class="hint">${t("Use at least 10 characters with an uppercase letter, a lowercase letter, a number and a symbol.")}</p>`,
     submitLabel: "Save password",
     errorText: friendlyError,
     onSubmit: async (form) => {
       const { password } = formData(form);
-      if (password.length < 8) throw new Error("Password needs at least 8 characters.");
+      if (password.length < 10 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) throw new Error("Use at least 10 characters with an uppercase letter, a lowercase letter, a number and a symbol.");
       await S.api.updatePassword(password);
       toast("Password updated.");
     },

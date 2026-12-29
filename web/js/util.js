@@ -160,7 +160,7 @@ export function friendlyError(e) {
   const m = String(e?.message || e || "Something went wrong");
   if (/invalid login credentials/i.test(m)) return "Email or password is wrong.";
   if (/user already registered/i.test(m)) return "There is already an account with that email. Sign in instead.";
-  if (/password should be at least/i.test(m)) return "Password needs at least 8 characters.";
+  if (/password should (be at least|contain)|weak.?password/i.test(m)) return "Use at least 10 characters with an uppercase letter, a lowercase letter, a number and a symbol.";
   if (/email not confirmed/i.test(m)) return "Confirm your email first. Check your inbox for the link.";
   if (/invalid invite code/i.test(m)) return "That invite code was not found. Check it with your chief.";
   if (/too many invite attempts/i.test(m)) return "Too many wrong codes. Wait an hour, or ask your chief to send the invite link.";

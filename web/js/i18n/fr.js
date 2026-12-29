@@ -241,6 +241,7 @@ export default {
   "Two-step sign-in is on.": "La connexion en deux étapes est activée.",
   "Two-step sign-in is off.": "La connexion en deux étapes est désactivée.",
   "Enter the 6 digits from your app.": "Entrez les 6 chiffres de votre appli.",
+  "Use at least 10 characters with an uppercase letter, a lowercase letter, a number and a symbol.": "Utilisez au moins 10 caractères avec une majuscule, une minuscule, un chiffre et un symbole.",
   "Set up my department": "Créer mon service",
   "Taking you to secure checkout for the plan you picked.": "On vous amène au paiement sécurisé pour le forfait choisi.",
   "No email yet?": "Toujours pas de courriel?",
