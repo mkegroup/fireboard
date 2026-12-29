@@ -282,6 +282,32 @@ export function payRows({ raw, members, training, attendance }, fromDay, toDay, 
   })).sort((a, b) => a.m.name.localeCompare(b.m.name));
 }
 
+// ---------------------------------------------------------------- OFM export
+// One row per closed call in the period, in the order the Fire Marshal's incident report asks for things,
+// so whoever enters them in OFM's system can work down the sheet. Times are local, 24-hour.
+function ofmExport(cache, range, label) {
+  const hm = (x) => (x ? new Date(x).toLocaleTimeString("en-CA", { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
+  const at = (start, mins) => (mins === null || mins === undefined ? "" : hm(start + mins * MIN));
+  const rows = callRows(cache.raw).filter((r) => r.inc.closed_at && r.start >= range.from.getTime() && r.start <= range.to.getTime());
+  if (!rows.length) return toast(t("No closed calls in this period."), true);
+  const head = ["Incident", "Date", "Alarm / page time", "First member responding", "First crew on scene", "Under control", "Cleared / back in service",
+    "Address", "Response type", "Property use", "Area of origin", "Ignition source", "Possible cause", "Estimated dollar loss", "Smoke alarm", "Sprinklers",
+    "Civilian injuries", "Civilian fatalities", "Firefighter injuries", "Persons rescued", "Firefighters responding", "Mutual aid firefighters",
+    "Actions taken", "Officer in charge", "Report", "Narrative"];
+  const out = [[`${S.dept.name}: ${t("incident reports")}, ${t(label)}`], [], head.map((h) => t(h))];
+  for (const r of rows) {
+    const rp = r.inc.report || {};
+    out.push([r.inc.name, iso(new Date(r.inc.started_at)), hm(r.inc.started_at), at(r.start, r.firstResp), at(r.start, r.firstScene),
+      rp.under_control ? hm(rp.under_control) : "", hm(r.inc.closed_at), r.inc.address || "", rp.response_type || "", rp.property_use || "",
+      rp.area_origin || "", rp.ignition || "", rp.cause || "", rp.loss || "", rp.smoke_alarm || "", rp.sprinkler || "",
+      rp.civ_inj || 0, rp.civ_dead || 0, rp.ff_inj || 0, rp.rescued || 0, r.members.size, r.mutual,
+      (rp.actions || []).join("; "), rp.oic || "", r.report === "complete" ? t("Complete") : r.report === "draft" ? t("Draft") : t("Not started"), rp.narrative || ""]);
+  }
+  download(`${slug(S.dept.name)}-incidents-${iso(range.from)}-to-${iso(range.to)}.csv`, csv(out), "text/csv");
+  const missing = rows.filter((r) => r.report !== "complete").length;
+  toast(missing ? t("Downloaded. {n} of these calls don't have a finished report yet.", { n: missing }) : t("Downloaded. Every call has a finished report."));
+}
+
 function paySheet(cache, range) {
   const saved = S.dept.settings?.pay || {};
   const money2 = (n) => (Math.round(n * 100) / 100).toFixed(2);
@@ -359,7 +385,7 @@ export function reportsView(root) {
     ${demoStrip()}
     <div class="screen with-nav">
       <header class="topbar"><div class="wrap topbar-in"><h1>${esc(t("Reports"))}</h1>
-        <div class="topbar-acts"><button class="btn sm" data-act="print-dash">${icon("print", "sm")} ${esc(t("Council report"))}</button></div></div></header>
+        <div class="topbar-acts">${isOfficer() ? `<button class="btn sm" data-act="ofm">${icon("download", "sm")} <span class="show-wide">${esc(t(/^(ON|Ontario)$/i.test(S.dept.settings?.profile?.province || "") ? "OFM export" : "Incident export"))}</span></button>` : ""}<button class="btn sm" data-act="print-dash">${icon("print", "sm")} ${esc(t("Council report"))}</button></div></div></header>
       <div class="wrap reports" style="padding-top:16px;padding-bottom:40px">
         ${accessBanner()}
         <div class="period" role="radiogroup" aria-label="${esc(t("Period"))}">${PERIODS.map(([k, l]) => `<button data-act="period" data-k="${k}" role="radio" aria-checked="${period === k}" class="${period === k ? "on" : ""}">${esc(t(l))}</button>`).join("")}</div>
@@ -479,6 +505,7 @@ export function reportsView(root) {
     period: (b) => { period = b.dataset.k; try { sessionStorage.setItem("fgb_period", period); } catch { /* private */ } paint(); },
     "print-dash": () => (cache ? printDash() : null),
     pay: () => (cache ? paySheet(cache, periodRange(period)) : null),
+    ofm: () => (cache ? ofmExport(cache, periodRange(period), PERIODS.find((p) => p[0] === period)?.[1] || "") : null),
     target: () => {
       const cur = Number(S.dept.settings?.training_target_hours || 0);
       openSheet({
