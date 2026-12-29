@@ -327,6 +327,8 @@ button.row:active, a.row:active { background: var(--raise); }
 .tag-name span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
 .tag-side { display: flex; align-items: center; padding-right: 12px; }
+.eta { font: 700 17px/1 var(--head); color: var(--text); white-space: nowrap; text-align: right; }
+.eta small { display: block; font: 500 11px/1.2 var(--body, inherit); color: var(--muted); margin-top: 2px; }
 .tag.me { border-color: #4a5160; }
 .tag.par-wait .tag-side::after { content: "PAR?"; font: 800 14px/1 var(--head); color: var(--hivis); }
 .tag.par-ok .tag-side::after { content: "PAR OK"; font: 800 14px/1 var(--head); color: var(--st-out); }

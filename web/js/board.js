@@ -23,6 +23,8 @@ export function boardView(root, incidentId) {
   let map = null;
   let geoTried = "";
   let watchId = null;
+  let etaAuto = false;   // sharing was started for the drive in, so it stops once they're on scene
+  let etaAsked = false;
   let chatOpen = false;
   let wantChat = /[?&]chat=1/.test(location.hash);
   let lastPar = undefined;
@@ -80,6 +82,49 @@ export function boardView(root, incidentId) {
     paintBody();
     paintFab();
     if (wantChat && !chatOpen && active()) { wantChat = false; openChat(); }
+    etaWatch();
+  }
+
+  // ---------------- ETA while responding ----------------
+  // Responders share their location for the drive in. The board shows roughly how far out they are.
+  const ETA_KEY = "fgb_eta";
+  function etaPref() { try { return localStorage.getItem(ETA_KEY); } catch { return null; } }
+  function etaWatch() {
+    const mine = myRow();
+    if (etaAuto && watchId !== null && (!active() || !mine || mine.status !== "Responding")) { stopSharing(); return; }
+    if (S.api.isDemo || !active() || !hasAccess() || !mine || mine.status !== "Responding" || watchId !== null || !navigator.geolocation) return;
+    if (st.locations.some((l) => l.user_id === S.user.id)) return;
+    const pref = etaPref();
+    if (pref === "on") { etaAuto = true; toggleLocation(true); return; }
+    if (pref === "off" || etaAsked) return;
+    etaAsked = true;
+    confirmSheet({
+      title: "Share your location on the way in?",
+      message: "Command sees about how far out you are. It stops when you change your status or the call ends.",
+      confirmLabel: "Share on the way in",
+    }).then((yes) => {
+      try { localStorage.setItem(ETA_KEY, yes ? "on" : "off"); } catch { /* private mode */ }
+      if (yes && alive) { etaAuto = true; toggleLocation(true); }
+    });
+  }
+  function stopSharing() {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null; etaAuto = false;
+    S.api.stopLocation(incidentId, S.user.id).catch(() => {});
+  }
+  // Straight-line distance, stretched for roads, at about 60 km/h. Rough on purpose.
+  function etaFor(p) {
+    const inc = st.incident;
+    if (p.status !== "Responding" || !p.user_id || typeof inc.lat !== "number" || typeof inc.lng !== "number") return "";
+    const l = st.locations.find((x) => x.user_id === p.user_id);
+    if (!l) return "";
+    const age = (Date.now() - new Date(l.updated_at).getTime()) / 60000;
+    if (age > 15) return "";
+    const R = 6371, rad = (d) => d * Math.PI / 180;
+    const a = Math.sin(rad(l.lat - inc.lat) / 2) ** 2 + Math.cos(rad(inc.lat)) * Math.cos(rad(l.lat)) * Math.sin(rad(l.lng - inc.lng) / 2) ** 2;
+    const km = 2 * R * Math.asin(Math.sqrt(a)) * 1.3;
+    const txt = km < 0.3 ? t("Here") : `~${Math.max(1, Math.round(km))} ${t("min")}`;
+    return `<span class="eta" title="${esc(t("About {k} km away by road, updated {a}", { k: km.toFixed(1), a: ago(l.updated_at) }))}">${esc(txt)}${age > 3 ? ` <small>${esc(ago(l.updated_at))}</small>` : ""}</span>`;
   }
 
   function counts() {
@@ -177,7 +222,7 @@ export function boardView(root, incidentId) {
             ${p.no_radio ? '<span class="pill warn">No radio</span>' : ""}
           </div>
         </div>
-        <div class="tag-side"></div>
+        <div class="tag-side">${etaFor(p)}</div>
       </button>`;
     };
     const groups = GROUP_ORDER.map((s) => [s, list.filter((p) => p.status === s)]).filter(([, g]) => g.length);
@@ -409,14 +454,14 @@ export function boardView(root, incidentId) {
     }
   }
 
-  function toggleLocation() {
+  function toggleLocation(auto = false) {
     if (watchId !== null) {
-      navigator.geolocation.clearWatch(watchId);
-      watchId = null;
-      S.api.stopLocation(incidentId, S.user.id).catch(() => {});
+      if (etaAuto) { try { localStorage.setItem(ETA_KEY, "off"); } catch { /* private mode */ } }
+      stopSharing();
       paint();
       return;
     }
+    if (auto !== true) etaAuto = false;
     if (!navigator.geolocation) return toast("This device can't share location.", true);
     let first = true;
     watchId = navigator.geolocation.watchPosition(
