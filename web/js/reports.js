@@ -1,7 +1,7 @@
 // Reports (Nov 28, 2026): the department dashboard, My record, the end-of-call report,
 // and the printable versions of each. Built for a computer first; works on a phone too.
 import { S, CALL_TYPES, isOfficer } from "./state.js";
-import { esc, dateLabel, dateTime, clock, friendlyError, copyText, debounce, daysUntil } from "./util.js";
+import { esc, dateLabel, dateTime, clock, friendlyError, copyText, debounce, daysUntil, csv, download, slug } from "./util.js";
 import { icon, toast, openSheet, field, input, select, textarea } from "./ui.js";
 import { bindActions, bottomNav, demoStrip, accessBanner, logo } from "./app.js";
 import { CONFIG, IS_NATIVE } from "./config.js";
@@ -242,6 +242,95 @@ export function printDoc(title, body) {
 }
 
 // ---------------------------------------------------------------- dashboard (#/reports)
+// ---------------------------------------------------------------- Pay sheet
+// Hours per member for calls and training in a date range, for whoever pays the crew.
+// A call counts from when the member went on the board to when the call closed, with a minimum and a cap.
+const iso = (d) => d.toISOString().slice(0, 10);
+export function payRows({ raw, members, training, attendance }, fromDay, toDay, o) {
+  const from = new Date(fromDay + "T00:00:00").getTime(), to = new Date(toDay + "T23:59:59").getTime();
+  const incs = Object.fromEntries(raw.incidents.map((i) => [i.id, i]));
+  const sess = Object.fromEntries(training.map((x) => [x.id, x]));
+  const roundQ = (h) => Math.round(h * 4) / 4;
+  const people = new Map(members.map((m) => [m.id, { m, calls: 0, callHours: 0, trSessions: 0, trHours: 0, lines: [] }]));
+  const seen = new Set();
+  for (const p of raw.personnel) {
+    const inc = incs[p.incident_id];
+    const row = people.get(p.member_id);
+    if (!inc || !row || !inc.closed_at || p.mutual_aid_id) continue;
+    const start = new Date(inc.started_at).getTime();
+    if (start < from || start > to || seen.has(p.incident_id + p.member_id)) continue;
+    seen.add(p.incident_id + p.member_id);
+    const on = Math.max(start, new Date(p.created_at).getTime());
+    let h = (new Date(inc.closed_at).getTime() - on) / 3600000;
+    h = roundQ(Math.min(o.capHours, Math.max(o.minHours, h)));
+    row.calls++; row.callHours += h;
+    row.lines.push(["Call", iso(new Date(inc.started_at)), inc.name + (inc.address ? `, ${inc.address}` : ""), h]);
+  }
+  for (const a of attendance) {
+    const t_ = sess[a.session_id];
+    const row = people.get(a.member_id);
+    if (!t_ || !row) continue;
+    const day = new Date(t_.session_date + "T12:00:00").getTime();
+    if (day < from || day > to) continue;
+    const h = Number(t_.hours) || 0;
+    row.trSessions++; row.trHours += h;
+    row.lines.push(["Training", t_.session_date, t_.title, h]);
+  }
+  return [...people.values()].filter((r) => r.calls || r.trSessions).map((r) => ({
+    ...r,
+    pay: r.calls * o.perCall + r.callHours * o.perCallHour + r.trHours * o.perTrainingHour,
+  })).sort((a, b) => a.m.name.localeCompare(b.m.name));
+}
+
+function paySheet(cache, range) {
+  const saved = S.dept.settings?.pay || {};
+  const money2 = (n) => (Math.round(n * 100) / 100).toFixed(2);
+  openSheet({
+    title: t("Pay sheet"),
+    body: `<p class="muted small" style="margin-bottom:12px">${esc(t("Calls and training hours for each member, ready for whoever does payroll. Rates are optional. Leave them blank for hours only."))}</p>
+      <div class="grid2">${field(t("From"), input("from", iso(range.from), 'type="date"'))}${field(t("To"), input("to", iso(new Date(Math.min(range.to.getTime(), Date.now()))), 'type="date"'))}</div>
+      <div class="grid2">${field(t("Pay per call ($)"), input("perCall", saved.perCall ?? "", 'type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"'))}${field(t("Per call hour ($)"), input("perCallHour", saved.perCallHour ?? "", 'type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"'))}</div>
+      <div class="grid2">${field(t("Per training hour ($)"), input("perTrainingHour", saved.perTrainingHour ?? "", 'type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"'))}${field(t("Minimum hours a call"), input("minHours", saved.minHours ?? 1, 'type="number" inputmode="decimal" min="0" max="12" step="0.25"'))}</div>
+      <p class="hint">${esc(t("A call counts from when the member went on the board until the call closed, rounded to the quarter hour, at most 12 hours. Mutual aid isn't included."))}</p>
+      <label class="check" style="margin-top:10px"><input type="checkbox" name="detail"> ${esc(t("Include every call and training night, not just totals"))}</label>`,
+    submitLabel: t("Download spreadsheet"),
+    errorText: friendlyError,
+    onSubmit: async (form) => {
+      const v = (n) => Math.max(0, Number(form.querySelector(`[name="${n}"]`).value || 0));
+      const o = { perCall: v("perCall"), perCallHour: v("perCallHour"), perTrainingHour: v("perTrainingHour"), minHours: v("minHours"), capHours: 12 };
+      const fromDay = form.querySelector('[name="from"]').value, toDay = form.querySelector('[name="to"]').value;
+      if (!fromDay || !toDay || fromDay > toDay) throw new Error(t("Pick a start date before the end date."));
+      const rows = payRows(cache, fromDay, toDay, o);
+      if (!rows.length) throw new Error(t("Nobody has calls or training in those dates."));
+      const paid = o.perCall || o.perCallHour || o.perTrainingHour;
+      const head = [t("Member"), t("Rank"), t("Calls"), t("Call hours"), t("Training sessions"), t("Training hours"), t("Total hours")];
+      const out = [[`${S.dept.name}: ${t("pay sheet")} ${fromDay} ${t("to")} ${toDay}`], [], paid ? [...head, t("Pay ($)")] : head];
+      for (const r of rows) {
+        const base = [r.m.name, r.m.rank || "", r.calls, r.callHours, r.trSessions, r.trHours, r.callHours + r.trHours];
+        out.push(paid ? [...base, money2(r.pay)] : base);
+      }
+      const tot = rows.reduce((a, r) => [a[0] + r.calls, a[1] + r.callHours, a[2] + r.trSessions, a[3] + r.trHours, a[4] + r.pay], [0, 0, 0, 0, 0]);
+      out.push([]);
+      const totals = [t("Total"), "", tot[0], tot[1], tot[2], tot[3], tot[1] + tot[3]];
+      out.push(paid ? [...totals, money2(tot[4])] : totals);
+      if (form.querySelector('[name="detail"]').checked) {
+        out.push([], [], [t("Member"), t("Date"), t("Type"), t("Call or training"), t("Hours")]);
+        for (const r of rows) {
+          for (const [kind, day, what, h] of r.lines.sort((a, b) => a[1].localeCompare(b[1]))) out.push([r.m.name, day, t(kind), what, h]);
+        }
+      }
+      download(`${slug(S.dept.name)}-pay-${fromDay}-to-${toDay}.csv`, csv(out), "text/csv");
+      // Keep the rates for next time. Only the owner can save department settings, so this may quietly not stick.
+      const pay = { perCall: o.perCall || null, perCallHour: o.perCallHour || null, perTrainingHour: o.perTrainingHour || null, minHours: o.minHours };
+      if (!S.api.isDemo && JSON.stringify(pay) !== JSON.stringify(saved)) {
+        const settings = { ...(S.dept.settings || {}), pay };
+        S.api.updateDepartment(S.dept.id, { settings }).then(() => { S.dept.settings = settings; }).catch(() => {});
+      }
+      toast(t("Pay sheet downloaded. Opens in Excel or Google Sheets."));
+    },
+  });
+}
+
 export function reportsView(root) {
   let alive = true;
   let period = (() => { try { return sessionStorage.getItem("fgb_period") || "year"; } catch { return "year"; } })();
@@ -305,7 +394,7 @@ export function reportsView(root) {
           </section>
 
           <section class="panel rpanel span2">
-            <div class="rhead"><div class="h3">${esc(t("Member attendance"))}</div><span class="faint small">${esc(t("Calls and training in this period"))}</span></div>
+            <div class="rhead"><div class="h3">${esc(t("Member attendance"))}</div>${officer ? `<button class="btn sm" data-act="pay">${icon("download", "sm")} ${esc(t("Pay sheet"))}</button>` : `<span class="faint small">${esc(t("Calls and training in this period"))}</span>`}</div>
             <div class="rtable-wrap"><table class="rtable people">
               <thead><tr><th>${esc(t("Member"))}</th><th class="n">${esc(t("Calls"))}</th><th class="meter-col">${esc(t("Share of calls"))}</th><th class="n">${esc(t("Training"))}</th><th class="n">${esc(t("Hours"))}</th>${target ? `<th class="meter-col">${esc(t("Toward {h} h target", { h: target }))}</th>` : ""}</tr></thead>
               <tbody>${st.people.map((p) => {
@@ -389,6 +478,7 @@ export function reportsView(root) {
   const off = bindActions(root, {
     period: (b) => { period = b.dataset.k; try { sessionStorage.setItem("fgb_period", period); } catch { /* private */ } paint(); },
     "print-dash": () => (cache ? printDash() : null),
+    pay: () => (cache ? paySheet(cache, periodRange(period)) : null),
     target: () => {
       const cur = Number(S.dept.settings?.training_target_hours || 0);
       openSheet({
