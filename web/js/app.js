@@ -1237,6 +1237,18 @@ function deptView() {
           </div>
           <input type="hidden" id="invite-link" value="${esc(inviteLink)}">
         </section>
+        <section class="section">
+          <div class="section-head"><div class="h2">Respond without the app</div></div>
+          <div class="panel">
+            <p style="margin-bottom:8px">${t("Anyone on the roster with their cell number saved can respond to a call without the app.")}</p>
+            <dl class="kv">
+              <dt>${t("Text")}</dt><dd><b>R</b> ${t("to")} <a href="sms:${esc(CONFIG.RESPOND_TEL)}">${esc(CONFIG.RESPOND_PHONE)}</a> ${t("to go on the board as responding")}</dd>
+              <dt>${t("Text")}</dt><dd><b>PAR</b> ${t("to confirm a PAR")}</dd>
+              <dt>${t("Call")}</dt><dd><a href="tel:${esc(CONFIG.RESPOND_TEL)}">${esc(CONFIG.RESPOND_PHONE)}</a> ${t("and press 1")}</dd>
+            </dl>
+            <p class="hint" style="margin-top:8px">${t("It matches their number to the roster, so the cell on their profile has to be right. Good for members with flip phones or no data.")}</p>
+          </div>
+        </section>
 
         <section class="section">
           <div class="section-head"><div class="h2">Members</div><span class="muted small">${withAccount.length} with the app</span></div>

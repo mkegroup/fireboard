@@ -555,4 +555,24 @@ select t_eq(public.claim_invite('tok-rita-123456'), null::uuid, 'used token does
 select t_fail($$select * from public.invite_status((select v::uuid from ids where k='deptAp'))$$, 'not allowed');
 reset role;
 
+-- Respond by text or call.
+reset role;
+insert into public.members(dept_id, name, phone) values ((select v::uuid from ids where k='deptA'), 'Pat Pager', '(613) 555-0199');
+select t_eq((public.phone_respond('+16135550123', 'respond')->>'reason'), 'unknown', 'unknown number');
+update public.incidents set status = 'closed' where dept_id = (select v::uuid from ids where k='deptA');
+select t_eq((public.phone_respond('+16135550199', 'respond')->>'reason'), 'no_call', 'no active call');
+insert into public.incidents(dept_id, name, address, status) values ((select v::uuid from ids where k='deptA'), 'Barn fire', '9 Hill Rd', 'active');
+select t_eq((public.phone_respond('16135550199', 'respond')->>'ok'), 'true', 'responded by text');
+select t_eq((select status from public.incident_personnel where name = 'Pat Pager'), 'Responding', 'on the board as responding');
+select t_eq((public.phone_respond('+16135550199', 'respond')->>'already'), 'true', 'second text does not duplicate');
+select t_eq((select count(*) from public.incident_personnel where name = 'Pat Pager')::int, 1, 'one row only');
+select t_eq((public.phone_respond('+16135550199', 'par')->>'reason'), 'no_par', 'no PAR running');
+update public.incidents set par_started_at = now() where name = 'Barn fire';
+select t_eq((public.phone_respond('+16135550199', 'par')->>'ok'), 'true', 'PAR confirmed by text');
+select t_eq((select (par_ack_at is not null)::text from public.incident_personnel where name = 'Pat Pager'), 'true', 'PAR ack saved');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a5',false);
+set role authenticated;
+select t_fail($$select public.phone_respond('+16135550199', 'respond')$$, 'permission denied');
+reset role;
+
 \echo ALL_TESTS_PASSED

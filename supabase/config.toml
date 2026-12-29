@@ -32,3 +32,10 @@ verify_jwt = false
 # Officers call this with their session to text invites to the crew.
 [functions.crew-invite]
 verify_jwt = true
+
+# Twilio webhooks. They check the Twilio signature instead of a session.
+[functions.sms-inbound]
+verify_jwt = false
+
+[functions.voice-inbound]
+verify_jwt = false

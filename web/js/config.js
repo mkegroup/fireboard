@@ -6,6 +6,9 @@ export const CONFIG = {
 
   APP_URL: "https://fire.mkegroup.ca",
   SUPPORT_EMAIL: "team@firegroundboard.ca",
+  // Members text R (or call) this number to respond without the app. It knows them by the cell on the roster.
+  RESPOND_PHONE: "(343) 505-3473",
+  RESPOND_TEL: "+13435053473",
   // The App Store link once the iPhone app is live. Empty hides the "Get the iPhone app" card.
   APP_STORE_URL: "https://apps.apple.com/app/fire-ground-board/id6833654518",
   META_PIXEL_ID: "2678746722562802", // Meta Events Manager dataset ID; empty = no pixel
