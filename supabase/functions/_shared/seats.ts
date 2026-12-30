@@ -2,17 +2,19 @@ import type Stripe from "npm:stripe@17";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { countSeats } from "./util.ts";
 
-// Flat yearly or monthly price per department, by size (Nov 28, 2026).
+// Flat yearly or monthly price per department, by size (Nov 28, 2026; the two bigger plans were lowered Dec 30, 2026).
 // Size = people who sign in to the app. Roster names for people without the app are free.
 //   Volunteer   up to 25    $799 a year  or $79 a month
-//   Department  up to 50    $1,299 a year or $129 a month
-//   Large       up to 100   $1,999 a year or $199 a month
+//   Department  up to 50    $999 a year or $99 a month
+//   Large       up to 100   $1,499 a year or $149 a month
 //   Over 100, and counties: custom quote.
 // Keep in sync with PRICING.plans in web/js/config.js.
+// `v` goes on the end of the Stripe lookup key. Change it whenever a price changes, so Stripe makes a new price
+// and anyone already subscribed keeps the old one.
 export const PLANS = [
-  { key: "volunteer", max: 25, month: 7900, year: 79900 },
-  { key: "department", max: 50, month: 12900, year: 129900 },
-  { key: "large", max: 100, month: 19900, year: 199900 },
+  { key: "volunteer", max: 25, month: 7900, year: 79900, v: "" },
+  { key: "department", max: 50, month: 9900, year: 99900, v: "_v2" },
+  { key: "large", max: 100, month: 14900, year: 149900, v: "_v2" },
 ] as const;
 export const QUOTE_ABOVE = PLANS[PLANS.length - 1].max;
 export type Interval = "month" | "year";
@@ -31,7 +33,7 @@ export function bigger(a: { max: number } | null | undefined, b: { max: number }
   return a && a.max > b.max ? planBySize(a.max)! : planBySize(b.max)!;
 }
 
-const lookupKey = (key: string, interval: Interval) => `fgb_${key}_${interval}`;
+const lookupKey = (key: string, interval: Interval) => `fgb_${key}_${interval}${PLANS.find((p) => p.key === key)?.v ?? ""}`;
 const priceCache = new Map<string, string>();
 
 /** The Stripe price for a plan. Made on first use under the existing Fire Ground Board product, so nothing needs setting up by hand. */
@@ -67,7 +69,7 @@ export async function priceFor(stripe: Stripe, key: string, interval: Interval):
 /** Which plan a Stripe price is, from its lookup key (null for old per-seat prices and custom deals). */
 // deno-lint-ignore no-explicit-any
 export function planOfPrice(price: any): { key: string; interval: Interval } | null {
-  const m = /^fgb_(volunteer|department|large)_(month|year)$/.exec(price?.lookup_key ?? "");
+  const m = /^fgb_(volunteer|department|large)_(month|year)(?:_v\d+)?$/.exec(price?.lookup_key ?? "");
   return m ? { key: m[1], interval: m[2] as Interval } : null;
 }
 
