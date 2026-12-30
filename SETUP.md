@@ -277,7 +277,7 @@ The new app doesn't use Firebase at all. Departments on the old version make a f
 
 ## 11. Things to decide before you charge
 
-- **Price.** One flat price per department (up to 25, 50 or 100 people with the app): $799/$1,299/$1,999 a year or $79/$129/$199 a month, CAD plus tax. It lives in `PLANS` in `supabase/functions/_shared/seats.ts` and `PRICING.plans` in `web/js/config.js`. To change a price, change both and give the Stripe lookup key a new name (old subscriptions keep their old price). The trial length is in `supabase/migrations/20261023000000_pricing.sql` and `trialDays` in config. Change them together.
+- **Price.** One flat price per department (up to 25, 50 or 100 people with the app): $799/$999/$1,499 a year or $79/$99/$149 a month, CAD plus tax. It lives in `PLANS` in `supabase/functions/_shared/seats.ts` and `PRICING.plans` in `web/js/config.js`. To change a price, change both and change `v` on that plan in `PLANS`, which gives the Stripe lookup key a new name (old subscriptions keep their old price). The trial length is in `supabase/migrations/20261023000000_pricing.sql` and `trialDays` in config. Change them together.
 - **Terms and privacy.** `web/terms.html` and `web/privacy.html` are written for MKE Group Inc. in Ontario. Have a lawyer read them once. Pay attention to the safety disclaimer: this is an aid to accountability, not a replacement for a department's own PAR procedure.
 - **Pilot first.** Run one real department (Combermere or similar) for a few weeks of real calls before selling to anyone else.
 

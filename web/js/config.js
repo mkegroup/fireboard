@@ -19,8 +19,8 @@ export const CONFIG = {
   PRICING: {
     plans: [
       { key: "volunteer", name: "Volunteer", max: 25, year: 799, month: 79 },
-      { key: "department", name: "Department", max: 50, year: 1299, month: 129 },
-      { key: "large", name: "Large", max: 100, year: 1999, month: 199 },
+      { key: "department", name: "Department", max: 50, year: 999, month: 99 },
+      { key: "large", name: "Large", max: 100, year: 1499, month: 149 },
     ],
     currency: "CAD",
     trialDays: 30,
