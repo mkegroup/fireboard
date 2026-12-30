@@ -297,7 +297,7 @@ export function boardView(root, incidentId) {
   }
 
   function logItem(e) {
-    return `<div class="log-item k-${esc(e.kind)}"><time>${clock(e.at)}</time><div><div class="msg">${esc(e.message)}</div>${e.actor && !e.message.includes(e.actor) ? `<div class="who">${esc(e.actor)}</div>` : ""}</div></div>`;
+    return `<div class="log-item k-${esc(e.kind)}"><time>${clock(e.at)}</time><div><div class="log-msg">${esc(e.message)}</div>${e.actor && !e.message.includes(e.actor) ? `<div class="who">${esc(e.actor)}</div>` : ""}</div></div>`;
   }
 
   function reportHtml() {
@@ -332,7 +332,7 @@ export function boardView(root, incidentId) {
         <div class="list">${st.personnel.map((p) => `<div class="row"><div class="grow"><div class="title">${esc(p.name)}</div><div class="meta">${esc([p.rank, p.crew].filter(Boolean).join(", "))}</div></div><span class="pill c-${p.status}">${esc(p.status)}</span></div>`).join("") || '<div class="row muted">No personnel</div>'}</div>
       </div>
       <div class="section"><div class="h3" style="margin-bottom:6px">Full log</div>${[...st.events].reverse().map(logItem).join("")}</div>
-      ${st.messages.length ? `<div class="section"><div class="h3" style="margin-bottom:6px">Chat</div>${st.messages.map((m) => `<div class="log-item"><time>${clock(m.created_at)}</time><div><div class="msg">${esc(m.body)}</div><div class="who">${esc(m.sender)}</div></div></div>`).join("")}</div>` : ""}`;
+      ${st.messages.length ? `<div class="section"><div class="h3" style="margin-bottom:6px">Chat</div>${st.messages.map((m) => `<div class="log-item"><time>${clock(m.created_at)}</time><div><div class="log-msg">${esc(m.body)}</div><div class="who">${esc(m.sender)}</div></div></div>`).join("")}</div>` : ""}`;
   }
 
   // ---------------- map ----------------
@@ -838,19 +838,23 @@ export function boardView(root, incidentId) {
     "ack-me": async () => {
       const me = myRow(); if (!me) return;
       try {
-        if (await sendOrQueue({ kind: "ack", incidentId, personnelId: me.id }) === "queued") { toast("No signal. Your PAR is saved on this phone and sends when you're back online."); load().catch(() => {}); }
+        if (await sendOrQueue({ kind: "ack", incidentId, personnelId: me.id }) === "queued") toast("No signal. Your PAR is saved on this phone and sends when you're back online.");
+        else toast("You're accounted for.");
       } catch (e) { toast(friendlyError(e), true); }
+      reload();
     },
     "start-par": async () => {
       if (!(await confirmSheet({ title: "Call PAR?", message: "Every phone on this incident gets the PAR banner. Crew confirm with one tap. Call it on the radio as usual.", confirmLabel: "Call PAR" }))) return;
       iCalledPar = true;
       try { await S.api.startPar(incidentId); S.api.notify("par", incidentId); } catch (e) { iCalledPar = false; toast(friendlyError(e), true); }
+      reload();
     },
     "end-par": async () => {
       const pool = st.personnel.filter((p) => p.status !== "OUT");
       const missing = pool.filter((p) => !p.par_ack_at).map((p) => p.name);
       if (missing.length && !(await confirmSheet({ title: "Close PAR?", message: `Not confirmed: ${missing.join(", ")}. Make sure they're accounted for on the radio.`, confirmLabel: "Close PAR" }))) return;
-      try { await S.api.endPar(incidentId); } catch (e) { toast(friendlyError(e), true); }
+      try { await S.api.endPar(incidentId); toast("PAR closed."); } catch (e) { toast(friendlyError(e), true); }
+      reload();
     },
     "add-crew": (b) => addCrewSheet(b.dataset.ma || null),
     "add-app": apparatusSheet,
@@ -896,14 +900,18 @@ export function boardView(root, incidentId) {
     if (c) c.firstChild.textContent = elapsed(c.dataset.clock);
   }, 1000);
 
+  // Live updates, with a safety net: if the live connection isn't up, check every 5 seconds instead.
+  let live = false;
   const unsub = S.api.subscribeIncident(incidentId, (table, payload) => {
-    if (table === "_status") { if (payload === "SUBSCRIBED" && st) reload(); return; }
+    if (table === "_status") { live = payload === "SUBSCRIBED"; if (live && st) reload(); return; }
     reload();
   });
+  const poll = setInterval(() => { if (!live && !S.api.isDemo && document.visibilityState === "visible") reload(); }, 5000);
   const onVis = () => { if (document.visibilityState === "visible") reload(); };
   document.addEventListener("visibilitychange", onVis);
   const onOnline = () => reload();
   window.addEventListener("online", onOnline);
+  window.addEventListener("fgb:changed", reload);
 
   load().catch((e) => {
     root.querySelector("#b-body").innerHTML = `<div class="empty"><div class="h3">Couldn't open this incident</div><p>${esc(friendlyError(e))}</p><a class="btn" href="#/">Back to incidents</a></div>`;
@@ -948,9 +956,11 @@ export function boardView(root, incidentId) {
     root.removeEventListener("change", onChange);
     fabEl?.removeEventListener("click", onFab);
     clearInterval(tick);
+    clearInterval(poll);
     unsub();
     document.removeEventListener("visibilitychange", onVis);
     window.removeEventListener("online", onOnline);
+    window.removeEventListener("fgb:changed", reload);
     if (watchId !== null) { navigator.geolocation.clearWatch(watchId); S.api.stopLocation(incidentId, S.user.id).catch(() => {}); }
     if (mapReady()) map.destroy();
     map = null;

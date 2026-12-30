@@ -176,8 +176,8 @@ jobs:
           node -e '
             const fs = require("fs"); const p = "web/js/config.js";
             let s = fs.readFileSync(p, "utf8");
-            s = s.replace(/SUPABASE_URL: ".*?"/, "SUPABASE_URL: " + JSON.stringify(process.env.SUPABASE_URL.replace(/\/$/, "")));
-            s = s.replace(/SUPABASE_ANON_KEY: ".*?"/, "SUPABASE_ANON_KEY: " + JSON.stringify(process.env.SUPABASE_ANON_KEY));
+            s = s.replace(/SUPABASE_URL: ".*?"/, "SUPABASE_URL: " + JSON.stringify(process.env.SUPABASE_URL.trim().replace(/\/$/, "")));
+            s = s.replace(/SUPABASE_ANON_KEY: ".*?"/, "SUPABASE_ANON_KEY: " + JSON.stringify(process.env.SUPABASE_ANON_KEY.replace(/\s+/g, "")));
             if (process.env.APP_DOMAIN) s = s.replace(/APP_URL: ".*?"/, "APP_URL: " + JSON.stringify("https://" + process.env.APP_DOMAIN));
             if (process.env.GOOGLE_MAPS_KEY) s = s.replace(/GOOGLE_MAPS_KEY: ".*?"/, "GOOGLE_MAPS_KEY: " + JSON.stringify(process.env.GOOGLE_MAPS_KEY.trim()));
             if (process.env.INBOX_DOMAIN) s = s.replace(/INBOX_DOMAIN: ".*?"/, "INBOX_DOMAIN: " + JSON.stringify(process.env.INBOX_DOMAIN.trim().replace(/^@/, "")));

@@ -210,14 +210,14 @@ export function guideView(root) {
   root.innerHTML = `
   ${demoStrip()}
   <div class="screen with-nav">
+    <header class="topbar no-print"><div class="wrap topbar-in"><h1 style="flex:1">${esc(L.title)}</h1><button class="btn sm quiet" data-print>${icon("print", "sm")} ${esc(L.printable)}</button></div></header>
     <div class="wrap guide">
-      <div class="section-head" style="margin-top:18px"><div class="h2">${esc(L.title)}</div><button class="btn sm quiet no-print" data-print>${icon("print", "sm")} ${esc(L.printable)}</button></div>
-      <p class="muted" style="margin:4px 0 16px">${esc(officer ? L.leadOfficer : L.leadMember)}</p>
+      <p class="muted" style="margin:16px 0 16px">${esc(officer ? L.leadOfficer : L.leadMember)}</p>
       ${sections.map(([head, when, steps], i) => {
         const shown = steps.filter((s) => show(s[3]));
         if (!shown.length) return "";
         return `<div class="panel setup" style="margin-bottom:12px">
-          <div style="display:flex;align-items:baseline;gap:10px"><span class="tick num" style="width:26px;height:26px;border-radius:50%;border:2px solid var(--muted);display:grid;place-items:center;font:800 14px/1 var(--head);flex:none">${i + 1}</span><div class="h3" style="flex:1">${esc(head)}</div>${when ? `<span class="muted small">${esc(when)}</span>` : ""}</div>
+          <div class="guide-head"><span class="guide-num">${i + 1}</span><div><div class="h3">${esc(head)}</div>${when ? `<div class="muted small">${esc(when)}</div>` : ""}</div></div>
           <div class="setup-steps">${shown.map(([t, m, href]) => link(href, `<span class="grow"><b>${esc(t)}</b><small>${esc(m)}</small></span>`)).join("")}</div>
         </div>`;
       }).join("")}

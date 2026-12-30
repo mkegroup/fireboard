@@ -1319,15 +1319,15 @@ function deptView() {
         </section>
         <section class="section">
           <div class="section-head"><div class="h2">Respond without the app</div></div>
-          <div class="panel">
-            <p style="margin-bottom:8px">${t("Anyone on the roster with their cell number saved can respond to a call without the app.")}</p>
-            <dl class="kv">
-              <dt>${t("Text")}</dt><dd><b>R</b> ${t("to")} <a href="sms:${esc(CONFIG.RESPOND_TEL)}">${esc(CONFIG.RESPOND_PHONE)}</a> ${t("to go on the board as responding")}</dd>
-              <dt>${t("Text")}</dt><dd><b>PAR</b> ${t("to confirm a PAR")}</dd>
-              <dt>${t("Call")}</dt><dd><a href="tel:${esc(CONFIG.RESPOND_TEL)}">${esc(CONFIG.RESPOND_PHONE)}</a> ${t("and press 1")}</dd>
-            </dl>
-            <p class="hint" style="margin-top:8px">${t("It matches their number to the roster, so the cell on their profile has to be right. Good for members with flip phones or no data.")}</p>
+          <p class="muted" style="margin:-4px 0 10px">${t("Anyone on the roster with their cell number saved can respond to a call without the app.")}</p>
+          <div class="panel set-list">
+            <div class="set-row"><div class="set-txt"><div class="set-t">${t("Respond")}</div><div class="set-m">${t("Text R to go on the board as responding")}</div></div><div class="set-ctl"><span class="key-chip">R</span></div></div>
+            <div class="set-row"><div class="set-txt"><div class="set-t">${t("Confirm a PAR")}</div><div class="set-m">${t("Text PAR when a PAR check is called")}</div></div><div class="set-ctl"><span class="key-chip">PAR</span></div></div>
+            <div class="set-row"><div class="set-txt"><div class="set-t">${t("No texting?")}</div><div class="set-m">${t("Call and press 1 to respond, or 2 to confirm a PAR")}</div></div><div class="set-ctl"><span class="key-chip">${t("Call")}</span></div></div>
+            <div class="set-row"><div class="set-txt"><div class="set-t">${t("The number")}</div><div class="set-m">${t("Save it in everyone's phone as Fire Ground Board")}</div></div>
+              <div class="set-ctl"><a class="btn sm" href="sms:${esc(CONFIG.RESPOND_TEL)}">${esc(CONFIG.RESPOND_PHONE)}</a></div></div>
           </div>
+          <p class="hint" style="margin-top:8px">${t("It matches their number to the roster, so the cell on their profile has to be right. Good for members with flip phones or no data.")}</p>
         </section>
 
         <section class="section">
@@ -2177,9 +2177,7 @@ function meView() {
     },
     "test-sound": () => {
       if (!soundOn()) return toast("Turn the alarm sound on first.", true);
-      toast("Playing the PAR tone, then the Missing alarm. Turn your volume up.");
-      alertTone("par");
-      setTimeout(() => alertTone("missing"), 1400);
+      alertTone("test").then((ok) => toast(ok ? "Playing the PAR tone, then the Missing alarm." : "Couldn't play sound. Check your volume and that sound isn't blocked for this app.", !ok));
     },
     profile: () => openMemberProfile(S.me.id, () => refreshDept()),
     switch: () => switchDeptSheet(),

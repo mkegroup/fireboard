@@ -194,31 +194,55 @@ window.matchMedia?.("(prefers-color-scheme: light)").addEventListener?.("change"
 
 // ---------------- alert sounds ----------------
 // iPhones ignore vibration, so PAR and Missing alerts also play a tone.
-// Browsers only allow sound after the user has touched the page once.
-// On iPhone, sound from a web page counts as "ambient" and the silent switch mutes it.
-// Marking it as playback makes the alarm sound even with the ringer switch off.
-let audioCtx = null;
-function ctx() {
-  if (!audioCtx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* older iOS */ }
-    audioCtx = new AC();
+// The tones are built here as short WAV clips and played through an <audio> element.
+// On iPhone that plays even with the ringer switch off and inside the app, where
+// generated Web Audio tones are often silent. Web Audio stays as a fallback.
+const NOTES = {
+  par: [[1046, 0, 0.14], [1046, 0.22, 0.14], [1318, 0.44, 0.3]],
+  missing: [[960, 0, 0.32], [640, 0.34, 0.32], [960, 0.68, 0.32], [640, 1.02, 0.32], [960, 1.36, 0.32], [640, 1.7, 0.32]],
+};
+NOTES.test = [...NOTES.par, ...NOTES.missing.map(([f, at, d]) => [f, at + 1.2, d])];
+NOTES.silent = [];
+const clips = {};
+function clip(kind) {
+  if (clips[kind]) return clips[kind];
+  const rate = 22050;
+  const notes = NOTES[kind] || NOTES.par;
+  const len = Math.max(0.05, ...notes.map(([, at, d]) => at + d + 0.05));
+  const n = Math.ceil(len * rate);
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  for (const [freq, at, dur] of notes) {
+    const s0 = Math.floor(at * rate), s1 = Math.min(n, Math.floor((at + dur) * rate));
+    const fade = Math.floor(0.015 * rate);
+    for (let i = s0; i < s1; i++) {
+      const t = (i - s0) / rate;
+      const env = Math.min(1, (i - s0) / fade, (s1 - i) / fade);
+      const sq = Math.sin(2 * Math.PI * freq * t) >= 0 ? 1 : -1;
+      v.setInt16(44 + i * 2, Math.round(sq * env * 0.55 * 32767), true);
+    }
   }
-  return audioCtx;
+  clips[kind] = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  return clips[kind];
 }
-/** iOS only lets sound start from a tap. The first tap anywhere wakes the audio up with a silent blip. */
+let player = null;
+function getPlayer() {
+  if (!player) {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* older iOS */ }
+    player = new Audio();
+    player.preload = "auto";
+    player.setAttribute("playsinline", "");
+  }
+  return player;
+}
+/** iOS only lets sound start from a tap. The first tap anywhere plays a silent clip so later alarms can sound. */
 function unlockAudio() {
-  const c = ctx();
-  if (!c) return;
-  c.resume().catch(() => {});
-  try {
-    const b = c.createBuffer(1, 1, 22050);
-    const s = c.createBufferSource();
-    s.buffer = b;
-    s.connect(c.destination);
-    s.start(0);
-  } catch { /* ignore */ }
+  try { const a = getPlayer(); a.src = clip("silent"); a.play().catch(() => {}); } catch { /* ignore */ }
 }
 ["pointerdown", "touchend", "keydown"].forEach((ev) => window.addEventListener(ev, unlockAudio, { once: true, capture: true }));
 
@@ -229,28 +253,40 @@ export function setSound(on) {
   try { localStorage.setItem("fgb_sound", on ? "on" : "off"); } catch { /* private mode */ }
 }
 
-/** kind: "par" (three short beeps) or "missing" (two-tone alarm). */
-export async function alertTone(kind = "par") {
-  if (!soundOn()) return;
-  const c = ctx();
-  if (!c) return;
-  if (c.state !== "running") { try { await c.resume(); } catch { /* blocked until a tap */ } }
-  const notes = kind === "missing"
-    ? [[960, 0, 0.32], [640, 0.34, 0.32], [960, 0.68, 0.32], [640, 1.02, 0.32], [960, 1.36, 0.32], [640, 1.7, 0.32]]
-    : [[1046, 0, 0.14], [1046, 0.22, 0.14], [1318, 0.44, 0.3]];
+let audioCtx = null;
+async function webAudioTone(kind) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  audioCtx = audioCtx || new AC();
+  const c = audioCtx;
+  if (c.state !== "running") { try { await c.resume(); } catch { return; } }
   const t0 = c.currentTime + 0.02;
-  for (const [freq, at, dur] of notes) {
-    const o = c.createOscillator();
-    const g = c.createGain();
-    o.type = "square";
-    o.frequency.value = freq;
+  for (const [freq, at, dur] of NOTES[kind] || NOTES.par) {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = "square"; o.frequency.value = freq;
     g.gain.setValueAtTime(0.0001, t0 + at);
     g.gain.exponentialRampToValueAtTime(0.25, t0 + at + 0.02);
     g.gain.setValueAtTime(0.25, t0 + at + dur - 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
     o.connect(g).connect(c.destination);
-    o.start(t0 + at);
-    o.stop(t0 + at + dur + 0.02);
+    o.start(t0 + at); o.stop(t0 + at + dur + 0.02);
+  }
+}
+
+/** kind: "par" (three short beeps), "missing" (two-tone alarm) or "test" (both). Resolves true if it played. */
+export async function alertTone(kind = "par") {
+  if (!soundOn()) return false;
+  try {
+    const a = getPlayer();
+    a.pause();
+    a.src = clip(kind);
+    a.currentTime = 0;
+    a.volume = 1;
+    await a.play();
+    return true;
+  } catch {
+    await webAudioTone(kind).catch(() => {});
+    return false;
   }
 }
 

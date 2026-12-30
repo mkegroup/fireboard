@@ -37,8 +37,8 @@ workflows:
             const fs = require("fs"); const p = "web/js/config.js";
             let s = fs.readFileSync(p, "utf8");
             const set = (k, v) => { s = s.replace(new RegExp(k + ": \".*?\""), k + ": " + JSON.stringify(v)); };
-            set("SUPABASE_URL", process.env.SUPABASE_URL.replace(/\/$/, ""));
-            set("SUPABASE_ANON_KEY", process.env.SUPABASE_ANON_KEY);
+            set("SUPABASE_URL", process.env.SUPABASE_URL.trim().replace(/\/$/, ""));
+            set("SUPABASE_ANON_KEY", process.env.SUPABASE_ANON_KEY.replace(/\s+/g, ""));
             set("APP_URL", "https://" + process.env.APP_DOMAIN);
             if (process.env.GOOGLE_MAPS_KEY) set("GOOGLE_MAPS_KEY", process.env.GOOGLE_MAPS_KEY.trim());
             if (process.env.INBOX_DOMAIN) set("INBOX_DOMAIN", process.env.INBOX_DOMAIN.trim());

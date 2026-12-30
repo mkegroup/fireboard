@@ -587,6 +587,16 @@ export function createApi() {
       return api.billing("sync-seats", deptId);
     },
   };
+  // Every change the user makes tells open screens to refresh, so a tap always shows up
+  // even if the live connection is down.
+  for (const [k, fn] of Object.entries(api)) {
+    if (typeof fn !== "function" || !/^(add|remove|update|set|start|end|ack|close|reopen|join|leave|assign|move|log|create|delete|save|mark|toggle)/.test(k)) continue;
+    api[k] = async (...args) => {
+      const r = await fn.apply(api, args);
+      try { window.dispatchEvent(new CustomEvent("fgb:changed", { detail: k })); } catch { /* old browser */ }
+      return r;
+    };
+  }
   return api;
 }
 

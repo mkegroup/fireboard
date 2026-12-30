@@ -357,11 +357,12 @@ button.row:active, a.row:active { background: var(--raise); }
 .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
 .select.inline { min-height: 38px; width: auto; padding: 6px 32px 6px 10px; font: 700 15px/1 var(--head); background-position: right 10px center; }
 
-.log-item { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
-.log-item time { min-width: 5.2em; white-space: nowrap; color: var(--faint); font-variant-numeric: tabular-nums; font-size: 13px; padding-top: 2px; }
+.log-item { display: grid; grid-template-columns: 4.6rem 1fr; gap: 12px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 16px; line-height: 1.35; }
+.log-item time { white-space: nowrap; color: var(--faint); font-variant-numeric: tabular-nums; font-size: 13px; }
+.log-msg { margin: 0; }
 .log-item .who { color: var(--faint); font-size: 12px; }
 .log-item.k-missing { color: #ff8a80; }
-.log-item.k-par .msg { color: var(--hivis); }
+.log-item.k-par .log-msg { color: var(--hivis); }
 
 /* PAR and alarm banners: the one loud element in the app. */
 .par {
@@ -559,7 +560,7 @@ details summary { cursor: pointer; padding: 6px 0; }
 :root[data-theme="sun"] .btn.danger { border-color: #e2a19c; }
 :root[data-theme="sun"] .pill.good { color: #0f7f49; }
 :root[data-theme="sun"] .pill.live { color: #b3140c; }
-:root[data-theme="sun"] .log-item.k-par .msg { color: #4f6400; font-weight: 600; }
+:root[data-theme="sun"] .log-item.k-par .log-msg { color: #4f6400; font-weight: 600; }
 :root[data-theme="sun"] .msg.mine .bubble { background: #ffe1e4; border-color: #f0b3ba; }
 :root[data-theme="sun"] .active-card { border-color: #e7a9a5; }
 :root[data-theme="sun"] {
@@ -1273,3 +1274,9 @@ input.switch:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px
   .set-row:has(.segment) .segment { width: 100%; }
   .set-row:has(.segment) .segment button { flex: 1; }
 }
+
+.guide-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.guide-head .h3 { line-height: 1.15; }
+.guide-num { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--gold); color: var(--gold); display: grid; place-items: center; font: 800 15px/1 var(--head); flex: none; }
+@media print { .guide-print-title { display: block !important; } }
+.key-chip { display: inline-grid; place-items: center; min-width: 52px; padding: 7px 12px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--raise); font: 800 16px/1 var(--head); letter-spacing: .5px; color: var(--text); }

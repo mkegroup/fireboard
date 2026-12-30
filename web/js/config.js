@@ -44,4 +44,7 @@ export const CONFIG = {
 };
 
 export const IS_NATIVE = typeof window !== "undefined" && !!window.Capacitor?.isNativePlatform?.();
+// Keys pasted into build settings sometimes carry a trailing space or line break. Live updates reject that.
+CONFIG.SUPABASE_ANON_KEY = String(CONFIG.SUPABASE_ANON_KEY || "").replace(/\s+/g, "");
+CONFIG.SUPABASE_URL = String(CONFIG.SUPABASE_URL || "").trim();
 export const HAS_BACKEND = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
